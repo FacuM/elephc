@@ -272,6 +272,8 @@ fn reflection_parameter_default_to_string(parameter: &ReflectionParameterMember)
             parameter.default_value.as_ref(),
             Some(ReflectionParameterDefaultValue::Null)
         )
+        // Arginfo that marks the default unavailable keeps its `<default>` spelling.
+        && parameter.default_value_export.as_deref() != Some("<default>")
     {
         return Some("null".to_string());
     }

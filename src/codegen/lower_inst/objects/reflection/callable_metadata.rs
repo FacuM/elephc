@@ -563,6 +563,25 @@ pub(super) fn reflection_method_metadata_for_names(
     Ok(empty_reflection_metadata())
 }
 
+/// Returns the emitted body of `class_name::method_name`, matching both names without case.
+///
+/// The shared callable index resolves functions and closures only, so methods are looked up in
+/// the module's own method table.
+fn reflection_emitted_method<'a>(
+    ctx: &FunctionContext<'a>,
+    class_name: &str,
+    method_name: &str,
+) -> Option<&'a crate::ir::Function> {
+    ctx.module.class_methods.iter().find(|function| {
+        function
+            .name
+            .rsplit_once("::")
+            .is_some_and(|(owner, name)| {
+                name.eq_ignore_ascii_case(method_name) && owner.eq_ignore_ascii_case(class_name)
+            })
+    })
+}
+
 /// Builds method metadata and attaches the method's `static` variables for reflection.
 pub(super) fn reflection_method_owner_metadata_with_statics(
     ctx: &FunctionContext<'_>,
@@ -575,7 +594,7 @@ pub(super) fn reflection_method_owner_metadata_with_statics(
     ) else {
         return Ok(metadata);
     };
-    let Some(function) = ctx.function_by_name(&format!("{}::{}", declaring, method_name)) else {
+    let Some(function) = reflection_emitted_method(ctx, declaring, method_name) else {
         return Ok(metadata);
     };
     let current_info = ctx.module.class_infos.get(declaring);

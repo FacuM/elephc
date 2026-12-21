@@ -115,11 +115,34 @@ pub(super) fn reflection_class_property_names_for_filter(
                 (!name.starts_with("__elephc_")
                     || !crate::uri_prelude::is_internal_uri_class(class_name))
                     && contract.is_none_or(|class| !class.property_is_hidden(name))
+                    && !reflection_property_is_parent_private(class_info, class_name, name)
                     && reflection_property_matches_filter(class_info, name, filter)
             })
             .cloned()
             .collect(),
     )
+}
+
+/// Returns whether `name` is a private property that `class_name` only carries for its parent.
+///
+/// PHP keeps the storage slot in the child but does not list the property there.
+fn reflection_property_is_parent_private(
+    class_info: &crate::types::ClassInfo,
+    class_name: &str,
+    name: &str,
+) -> bool {
+    let (visibilities, declaring) = if class_info.property_visibilities.contains_key(name) {
+        (&class_info.property_visibilities, &class_info.property_declaring_classes)
+    } else {
+        (
+            &class_info.static_property_visibilities,
+            &class_info.static_property_declaring_classes,
+        )
+    };
+    visibilities.get(name) == Some(&Visibility::Private)
+        && declaring.get(name).is_some_and(|owner| {
+            php_symbol_key(owner) != php_symbol_key(class_name.trim_start_matches('\\'))
+        })
 }
 
 /// Returns `ReflectionClass::getConstants()`/`getReflectionConstants()` names after filtering.

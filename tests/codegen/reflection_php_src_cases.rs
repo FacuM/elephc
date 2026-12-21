@@ -1031,7 +1031,7 @@ reflectClassConstant("TestClass", "FINAL");
 reflectClassConstant($instance, "PRIV");
 reflectClassConstant($instance, "BAD_CONST");
 
-"#, &[], false);
+"#, &[], true);
     assert_format_bytes(&out, b"**********************************\nReflecting on class constant TestClass::PUB\n\n__toString():\nstring(57) \"/** My Doc comment */\nConstant [ public bool PUB ] { 1 }\n\"\ngetName():\nstring(3) \"PUB\"\ngetValue():\nbool(true)\nisPublic():\nbool(true)\nisPrivate():\nbool(false)\nisProtected():\nbool(false)\nisFinal():\nbool(false)\ngetModifiers():\nint(1)\ngetDeclaringClass():\nobject(ReflectionClass)#3 (1) {\n  [\"name\"]=>\n  string(9) \"TestClass\"\n}\ngetDocComment():\nstring(21) \"/** My Doc comment */\"\nhasType():\nbool(true)\ngetType():\nbool\n**********************************\n**********************************\nReflecting on class constant TestClass::PROT\n\n__toString():\nstring(65) \"/** Another doc comment */\nConstant [ protected int PROT ] { 4 }\n\"\ngetName():\nstring(4) \"PROT\"\ngetValue():\nint(4)\nisPublic():\nbool(false)\nisPrivate():\nbool(false)\nisProtected():\nbool(true)\nisFinal():\nbool(false)\ngetModifiers():\nint(2)\ngetDeclaringClass():\nobject(ReflectionClass)#3 (1) {\n  [\"name\"]=>\n  string(9) \"TestClass\"\n}\ngetDocComment():\nstring(26) \"/** Another doc comment */\"\nhasType():\nbool(false)\ngetType():\nNULL\n**********************************\n**********************************\nReflecting on class constant TestClass::PRIV\n\n__toString():\nstring(45) \"Constant [ private string PRIV ] { keepOut }\n\"\ngetName():\nstring(4) \"PRIV\"\ngetValue():\nstring(7) \"keepOut\"\nisPublic():\nbool(false)\nisPrivate():\nbool(true)\nisProtected():\nbool(false)\nisFinal():\nbool(false)\ngetModifiers():\nint(4)\ngetDeclaringClass():\nobject(ReflectionClass)#3 (1) {\n  [\"name\"]=>\n  string(9) \"TestClass\"\n}\ngetDocComment():\nbool(false)\nhasType():\nbool(false)\ngetType():\nNULL\n**********************************\n**********************************\nReflecting on class constant TestClass::FINAL\n\n__toString():\nstring(47) \"Constant [ final public string FINAL ] { foo }\n\"\ngetName():\nstring(5) \"FINAL\"\ngetValue():\nstring(3) \"foo\"\nisPublic():\nbool(true)\nisPrivate():\nbool(false)\nisProtected():\nbool(false)\nisFinal():\nbool(true)\ngetModifiers():\nint(33)\ngetDeclaringClass():\nobject(ReflectionClass)#3 (1) {\n  [\"name\"]=>\n  string(9) \"TestClass\"\n}\ngetDocComment():\nbool(false)\nhasType():\nbool(false)\ngetType():\nNULL\n**********************************\n**********************************\nReflecting on class constant TestClass::PRIV\n\n__toString():\nstring(45) \"Constant [ private string PRIV ] { keepOut }\n\"\ngetName():\nstring(4) \"PRIV\"\ngetValue():\nstring(7) \"keepOut\"\nisPublic():\nbool(false)\nisPrivate():\nbool(true)\nisProtected():\nbool(false)\nisFinal():\nbool(false)\ngetModifiers():\nint(4)\ngetDeclaringClass():\nobject(ReflectionClass)#3 (1) {\n  [\"name\"]=>\n  string(9) \"TestClass\"\n}\ngetDocComment():\nbool(false)\nhasType():\nbool(false)\ngetType():\nNULL\n**********************************\n\nFatal error: Uncaught ReflectionException: Constant TestClass::BAD_CONST does not exist in %s:%d\nStack trace:\n#0 %s(%d): ReflectionClassConstant->__construct(Object(TestClass), 'BAD_CONST')\n#1 %s(%d): reflectClassConstant(Object(TestClass), 'BAD_CONST')\n#2 {main}\n  thrown in %s on line %d\n");
 }
 
@@ -3493,7 +3493,7 @@ foreach($classes as $class) {
 echo "\nTest static invocation:\n";
 ReflectionClass::isIterateable();
 
-"#, &[], false);
+"#, &[], true);
     assert_format_bytes(&out, b"Is Traversable iterable? bool(false)\nIs Iterator iterable? bool(false)\nIs IteratorAggregate iterable? bool(false)\nIs ExtendsIterator iterable? bool(false)\nIs ExtendsIteratorAggregate iterable? bool(false)\nIs IteratorImpl iterable? bool(true)\nIs IteratorAggregateImpl iterable? bool(true)\nIs ExtendsIteratorImpl iterable? bool(true)\nIs ExtendsIteratorAggregateImpl iterable? bool(true)\nIs A iterable? bool(false)\n\nTest static invocation:\n\nFatal error: Uncaught Error: Non-static method ReflectionClass::isIterateable() cannot be called statically in %s:%d\nStack trace:\n#0 {main}\n  thrown in %s on line %d\n");
 }
 
@@ -5214,7 +5214,7 @@ $fiber->resume();
 echo "\nAfter Resume:\n";
 $reflection->getTrace();
 
-"#, &[], false);
+"#, &[], true);
     assert_format_bytes(&out, b"Before Start:\nbool(true)\nbool(true)\n\nWithin Fiber:\nstring(%d) \"%stest.php\"\nint(7)\narray(2) {\n  [0]=>\n  array(7) {\n    [\"file\"]=>\n    string(%d) \"%stest.php\"\n    [\"line\"]=>\n    int(8)\n    [\"function\"]=>\n    string(8) \"getTrace\"\n    [\"class\"]=>\n    string(15) \"ReflectionFiber\"\n    [\"object\"]=>\n    object(ReflectionFiber)#4 (0) {\n    }\n    [\"type\"]=>\n    string(2) \"->\"\n    [\"args\"]=>\n    array(0) {\n    }\n  }\n  [1]=>\n  array(2) {\n    [\"function\"]=>\n    string(%d) \"{closure:%s:%d}\"\n    [\"args\"]=>\n    array(0) {\n    }\n  }\n}\n\nAfter Start:\nstring(%d) \"%stest.php\"\nint(9)\nbool(true)\narray(2) {\n  [0]=>\n  array(6) {\n    [\"file\"]=>\n    string(%d) \"%stest.php\"\n    [\"line\"]=>\n    int(9)\n    [\"function\"]=>\n    string(7) \"suspend\"\n    [\"class\"]=>\n    string(5) \"Fiber\"\n    [\"type\"]=>\n    string(2) \"::\"\n    [\"args\"]=>\n    array(0) {\n    }\n  }\n  [1]=>\n  array(2) {\n    [\"function\"]=>\n    string(%d) \"{closure:%s:%d}\"\n    [\"args\"]=>\n    array(0) {\n    }\n  }\n}\n\nAfter Resume:\n\nFatal error: Uncaught Error: Cannot fetch information from a fiber that has not been started or is terminated in %stest.php:%d\nStack trace:\n#0 %stest.php(%d): ReflectionFiber->getTrace()\n#1 {main}\n  thrown in %stest.php on line %d\n");
 }
 
@@ -7315,7 +7315,7 @@ $testClassInstance = new TestClass();
 echo "\nMethod with args:\n";
 var_dump($methodWithArgs->invokeArgs($testClassInstance, array()));
 
-"#, &[], false);
+"#, &[], true);
     assert_format_bytes(&out, b"Method with args:\n\nFatal error: Uncaught ArgumentCountError: Too few arguments to function TestClass::methodWithArgs(), 0 passed and exactly 2 expected in %stest.php:5\nStack trace:\n#0 [internal function]: TestClass->methodWithArgs()\n#1 %stest.php(19): ReflectionMethod->invokeArgs(Object(TestClass), Array)\n#2 {main}\n  thrown in %stest.php on line 5\n");
 }
 
@@ -7584,7 +7584,7 @@ $testClassInstance = new TestClass();
 echo "\nMethod with args:\n";
 var_dump($methodWithArgs->invoke($testClassInstance));
 
-"#, &[], false);
+"#, &[], true);
     assert_format_bytes(&out, b"Method with args:\n\nFatal error: Uncaught ArgumentCountError: Too few arguments to function TestClass::methodWithArgs(), 0 passed and exactly 2 expected in %stest.php:5\nStack trace:\n#0 [internal function]: TestClass->methodWithArgs()\n#1 %stest.php(15): ReflectionMethod->invoke(Object(TestClass))\n#2 {main}\n  thrown in %stest.php on line 5\n");
 }
 
@@ -12147,7 +12147,7 @@ try {
 
 $generator  = $reflection->newInstance();
 var_dump($generator);
-"#, &[], false);
+"#, &[], true);
     assert_format_bytes(&out, b"string(%d) \"Class Generator is an internal class marked as final that cannot be instantiated without invoking its constructor\"\n\nFatal error: Uncaught Error: The \"Generator\" class is reserved for internal use and cannot be manually instantiated in %stest.php:%d\nStack trace:\n#0 %s(%d): ReflectionClass->newInstance()\n#1 {main}\n  thrown in %stest.php on line %d\n");
 }
 
