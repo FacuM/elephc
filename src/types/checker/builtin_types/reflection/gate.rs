@@ -16,20 +16,25 @@ use crate::parser::ast::Stmt;
 /// duplicated in `crate::ir_lower::reflection`, which decides separately which of them get
 /// METHOD BODIES emitted; this one only decides whether the CHECKER learns they exist.
 pub(crate) const REFLECTION_CLASS_NAMES: &[&str] = &[
+    "Reflection",
     "ReflectionAttribute",
     "ReflectionClass",
     "ReflectionObject",
     "ReflectionEnum",
     "ReflectionFunction",
+    "ReflectionFunctionAbstract",
     "ReflectionMethod",
     "ReflectionProperty",
     "ReflectionParameter",
+    "ReflectionType",
     "ReflectionNamedType",
     "ReflectionUnionType",
     "ReflectionIntersectionType",
     "ReflectionClassConstant",
     "ReflectionEnumUnitCase",
     "ReflectionEnumBackedCase",
+    "ReflectionExtension",
+    "ReflectionZendExtension",
 ];
 
 /// Returns whether `program` can reach any builtin Reflection class.
@@ -124,7 +129,7 @@ mod tests {
             "<?php $parts = ['Reflection', 'Class']; $c = $parts[0] . $parts[1]; new $c('X');"
         )));
         assert!(!program_may_reference_reflection(&parse(
-            "<?php $parts = ['Reflection', 'Class']; echo $parts[0] . $parts[1];"
+            "<?php $parts = ['Reflect', 'ions']; echo $parts[0] . $parts[1];"
         )));
     }
 

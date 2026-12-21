@@ -255,6 +255,7 @@ fn lower_function_declarations_inner(
                     return_type.as_ref(),
                     &stmt.attributes,
                     body,
+                    stmt.span,
                     module,
                     check_result,
                     constants,

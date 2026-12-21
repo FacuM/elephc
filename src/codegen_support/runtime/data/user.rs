@@ -5360,6 +5360,8 @@ mod tests {
         vtable_slots.insert(method_name.to_string(), 0);
 
         ClassInfo {
+            property_spans: HashMap::new(),
+            constant_spans: HashMap::new(),
             class_id,
             declaration_span: crate::span::Span::dummy(),
             is_internal: false,

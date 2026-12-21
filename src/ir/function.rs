@@ -55,6 +55,13 @@ impl LocalSlotId {
 /// program, so name-keyed function tables never confuse the script body with a user function.
 pub const MAIN_FUNCTION_NAME: &str = "{main}";
 
+/// One PHP `static $name = init;` declaration retained for reflection metadata.
+#[derive(Debug, Clone)]
+pub struct StaticVariableInfo {
+    pub name: String,
+    pub initializer: crate::parser::ast::Expr,
+}
+
 /// EIR function body and its function-local tables.
 #[derive(Debug, Clone)]
 pub struct Function {
@@ -70,10 +77,14 @@ pub struct Function {
     pub values: Vec<Value>,
     pub instructions: Vec<Instruction>,
     pub entry: BlockId,
+    /// Span of the source declaration for reflection file/line metadata and doc comments.
+    pub declaration_span: Option<crate::span::Span>,
     pub source_signature: Option<String>,
     pub signature: Option<FunctionSig>,
     /// Source spelling of free-function defaults, separate from normalized executable defaults.
     pub source_defaults: Vec<Option<crate::parser::ast::Expr>>,
+    /// `static` declarations in source order, retained for `ReflectionFunctionAbstract`.
+    pub static_variables: Vec<StaticVariableInfo>,
     pub attribute_names: Vec<String>,
     pub attribute_args: Vec<Option<Vec<AttrArgEntry>>>,
     /// PHP lexical class scope inherited by methods and closures declared inside them.
@@ -152,6 +163,7 @@ impl Function {
             values: Vec::new(),
             instructions: Vec::new(),
             entry: BlockId::from_raw(0),
+            declaration_span: None,
             source_signature: None,
             signature: None,
             attribute_names: Vec::new(),
@@ -159,6 +171,7 @@ impl Function {
             lexical_class: None,
             callable_default: None,
             source_defaults: Vec::new(),
+            static_variables: Vec::new(),
             flags: FunctionFlags::default(),
             display_name: None,
             no_epilogue_cleanup_slots: std::collections::HashSet::new(),

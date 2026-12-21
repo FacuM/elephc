@@ -16,7 +16,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::errors::CompileError;
 use crate::names::php_symbol_key;
-use crate::parser::ast::{ClassMethod, ExprKind, Visibility};
+use crate::parser::ast::{ClassMethod, ExprKind, TypeExpr, Visibility};
 use crate::types::{ClassInfo, EnumCaseInfo, EnumCaseValue, EnumInfo, FunctionSig, PhpType};
 
 use super::super::Checker;
@@ -592,13 +592,21 @@ pub(crate) fn insert_enum_metadata(
     static_method_visibilities.insert("cases".to_string(), Visibility::Public);
     static_method_declaring_classes.insert("cases".to_string(), name.to_string());
     static_method_impl_classes.insert("cases".to_string(), name.to_string());
-    if let Some(backing_ty) = &backing_type {
+    if let Some(_backing_ty) = &backing_type {
         for method_name in ["from", "tryfrom"] {
             static_methods.insert(
                 method_name.to_string(),
                 FunctionSig {
-                    params: vec![("value".to_string(), backing_ty.clone())],
-                    param_type_exprs: vec![None],
+                    // php declares BackedEnum::from()/tryFrom() as `string|int` even when the
+                    // enum backs onto a narrower type; the value is validated at runtime.
+                    params: vec![(
+                        "value".to_string(),
+                        checker.normalize_union_type(vec![PhpType::Str, PhpType::Int]),
+                    )],
+                    param_type_exprs: vec![Some(TypeExpr::Union(vec![
+                        TypeExpr::Int,
+                        TypeExpr::Str,
+                    ]))],
                     param_attributes: Vec::new(),
                     defaults: vec![None],
                     return_type: if method_name == "from" {
@@ -807,6 +815,11 @@ pub(crate) fn insert_enum_metadata(
             properties,
             property_offsets,
             property_declaring_classes,
+            property_spans: HashMap::new(),
+            constant_spans: user_constants
+                .iter()
+                .map(|constant| (constant.name.clone(), constant.span))
+                .collect(),
             defaults,
             deferred_property_default_error: None,
             property_visibilities,

@@ -35,10 +35,14 @@ mod gate;
 pub(crate) use gate::REFLECTION_CLASS_NAMES;
 mod injection;
 mod ast_literals;
+mod base_classes;
 mod basic_methods;
 mod function_parameter_classes;
 mod type_classes;
 mod class_model;
+mod enum_methods;
+mod extension_class;
+mod zend_extension_class;
 mod class_scalar_methods;
 mod class_relations;
 mod class_collections;
@@ -58,6 +62,8 @@ use injection::*;
 #[allow(unused_imports)]
 use ast_literals::*;
 #[allow(unused_imports)]
+use base_classes::*;
+#[allow(unused_imports)]
 use basic_methods::*;
 #[allow(unused_imports)]
 use function_parameter_classes::*;
@@ -65,6 +71,10 @@ use function_parameter_classes::*;
 use type_classes::*;
 #[allow(unused_imports)]
 use class_model::*;
+#[allow(unused_imports)]
+use enum_methods::*;
+use extension_class::*;
+use zend_extension_class::*;
 #[allow(unused_imports)]
 use class_scalar_methods::*;
 #[allow(unused_imports)]

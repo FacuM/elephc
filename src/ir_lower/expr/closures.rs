@@ -378,6 +378,7 @@ pub(super) fn lower_closure_with_context(
             by_ref_return,
             loop_storage_scope,
             source_is_generator,
+            expr.span,
         )
     } else {
         function::lower_closure_function_with_context(
@@ -397,6 +398,7 @@ pub(super) fn lower_closure_with_context(
             by_ref_return,
             loop_storage_scope,
             source_is_generator,
+            expr.span,
         )
     };
     let data = ctx.intern_string(&name);

@@ -503,7 +503,7 @@ echo (new ReflectionClass(ReflectPropertyStringTarget::class))->getProperty("lab
     );
     assert_eq!(
         out,
-        "Property [ public int $id = 7 ]|Property [ protected static string $label = 'ok' ]|Property [ private $implicit = NULL ]|Property [ public string|int $union ]|Property [ protected static string $label = 'ok' ]"
+        "Property [ public int $id = 7 ]\n|Property [ protected static string $label = 'ok' ]\n|Property [ private $implicit = NULL ]\n|Property [ public string|int $union ]\n|Property [ protected static string $label = 'ok' ]\n"
     );
 }
 
@@ -559,4 +559,18 @@ echo ($plain->hasHooks() ? "bad" : "plain") . ":" . count($plain->getHooks());
         out,
         "2:get:Set:T:H:2:$doubled::get:$doubled::set:ReflectPropertyHookMetadataTarget:0:1:value:G:S:$doubled::get:$doubled::set:R:1:$readonlyHook::get:RG:RS:N:plain:0"
     );
+}
+
+/// Reflecting a property through an object target uses that object's class, like PHP.
+#[test]
+fn test_reflection_property_constructor_accepts_an_object_target() {
+    let out = compile_and_run(
+        r#"<?php
+class ReflectObjectPropertyTarget { public int $x = 5; }
+$object = new ReflectObjectPropertyTarget();
+$property = new ReflectionProperty($object, 'x');
+echo $property->getDeclaringClass()->getName(), ":", $property->getValue($object);
+"#,
+    );
+    assert_eq!(out, "ReflectObjectPropertyTarget:5");
 }

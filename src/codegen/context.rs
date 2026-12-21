@@ -422,6 +422,11 @@ impl<'a> FunctionContext<'a> {
             .ok_or_else(|| CodegenIrError::missing_entry("block", block.as_raw()))
     }
 
+    /// Returns the instruction currently being lowered, when one is active.
+    pub(crate) fn current_instruction_id(&self) -> Option<crate::ir::InstId> {
+        self.current_inst
+    }
+
     /// Returns a module function by PHP name using the shared declaration index.
     pub(super) fn function_by_name(&self, name: &str) -> Option<&'a Function> {
         self.shared.module_callable_index(self.module).function(self.module, name)

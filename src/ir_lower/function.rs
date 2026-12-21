@@ -209,6 +209,93 @@ fn merged_global_write_names(module: &Module, body: &[Stmt]) -> std::collections
     names
 }
 
+/// Collects `static` declarations from one callable body in source order.
+///
+/// Nested functions and classes own their own statics, so the walk stays inside the callable's
+/// own control-flow blocks. PHP registers a static variable at compile time even when its
+/// declaration sits in an untaken branch, which is why the scan ignores reachability.
+fn collect_static_variables(statements: &[Stmt]) -> Vec<crate::ir::StaticVariableInfo> {
+    let mut output = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    collect_static_variables_into(statements, &mut output, &mut seen);
+    output
+}
+
+/// Recursively appends the static declarations found in one statement list.
+fn collect_static_variables_into(
+    statements: &[Stmt],
+    output: &mut Vec<crate::ir::StaticVariableInfo>,
+    seen: &mut std::collections::HashSet<String>,
+) {
+    for statement in statements {
+        match &statement.kind {
+            StmtKind::StaticVar { name, init } => {
+                if seen.insert(name.clone()) {
+                    output.push(crate::ir::StaticVariableInfo {
+                        name: name.clone(),
+                        initializer: init.clone(),
+                    });
+                }
+            }
+            StmtKind::If {
+                then_body,
+                elseif_clauses,
+                else_body,
+                ..
+            } => {
+                collect_static_variables_into(then_body, output, seen);
+                for (_, body) in elseif_clauses {
+                    collect_static_variables_into(body, output, seen);
+                }
+                if let Some(body) = else_body {
+                    collect_static_variables_into(body, output, seen);
+                }
+            }
+            StmtKind::IfDef {
+                then_body,
+                else_body,
+                ..
+            } => {
+                collect_static_variables_into(then_body, output, seen);
+                if let Some(body) = else_body {
+                    collect_static_variables_into(body, output, seen);
+                }
+            }
+            StmtKind::While { body, .. }
+            | StmtKind::DoWhile { body, .. }
+            | StmtKind::For { body, .. }
+            | StmtKind::Foreach { body, .. } => {
+                collect_static_variables_into(body, output, seen);
+            }
+            StmtKind::Switch { cases, default, .. } => {
+                for (_, body) in cases {
+                    collect_static_variables_into(body, output, seen);
+                }
+                if let Some(body) = default {
+                    collect_static_variables_into(body, output, seen);
+                }
+            }
+            StmtKind::Try {
+                try_body,
+                catches,
+                finally_body,
+            } => {
+                collect_static_variables_into(try_body, output, seen);
+                for catch in catches {
+                    collect_static_variables_into(&catch.body, output, seen);
+                }
+                if let Some(body) = finally_body {
+                    collect_static_variables_into(body, output, seen);
+                }
+            }
+            StmtKind::Synthetic(body) | StmtKind::IncludeOnceGuard { body, .. } => {
+                collect_static_variables_into(body, output, seen);
+            }
+            _ => {}
+        }
+    }
+}
+
 /// Lowers one user-defined function declaration into an EIR function.
 pub(crate) fn lower_user_function(
     name: &str,
@@ -217,6 +304,7 @@ pub(crate) fn lower_user_function(
     return_type: Option<&TypeExpr>,
     attributes: &[AttributeGroup],
     body: &[Stmt],
+    declaration_span: crate::span::Span,
     module: &mut Module,
     check_result: &CheckResult,
     constants: &std::collections::HashMap<String, (ExprKind, PhpType)>,
@@ -250,6 +338,7 @@ pub(crate) fn lower_user_function(
         return_ir_type(&body_return_type),
         body_return_type.clone(),
     );
+    function.declaration_span = Some(declaration_span);
     function.params = function_params(&eir_signature);
     function.flags.is_internal = is_internal;
     function.flags.is_synthetic = is_internal && crate::ftp_prelude::is_private_function(name);
@@ -262,6 +351,7 @@ pub(crate) fn lower_user_function(
     function.source_signature = Some(source_signature(name, &eir_signature));
     function.signature = Some(eir_runtime_metadata_signature(&eir_signature));
     function.source_defaults = params.iter().map(|(_, _, default, _)| default.clone()).collect();
+    function.static_variables = collect_static_variables(body);
     function.attribute_names = check_result
         .function_attribute_names
         .get(name)
@@ -348,6 +438,7 @@ pub(crate) fn lower_class_method(
     params: &AstParams,
     return_type: Option<&TypeExpr>,
     body: &[Stmt],
+    declaration_span: crate::span::Span,
     module: &mut Module,
     check_result: &CheckResult,
     constants: &std::collections::HashMap<String, (ExprKind, PhpType)>,
@@ -374,6 +465,7 @@ pub(crate) fn lower_class_method(
         return_ir_type(&method_body_return_type),
         method_body_return_type.clone(),
     );
+    function.declaration_span = Some(declaration_span);
     function.lexical_class = Some(class_name.to_string());
     let ftp_implementation = module.class_infos.get(class_name).is_some_and(|class| {
         crate::ftp_prelude::is_session_class(class_name, class)
@@ -389,6 +481,7 @@ pub(crate) fn lower_class_method(
     };
     function.source_signature = Some(source_signature(&name, &signature));
     function.signature = Some(eir_runtime_metadata_signature(&signature));
+    function.static_variables = collect_static_variables(body);
     let mut env = env_from_signature(&signature, web);
     let mut body_params = signature.params.clone();
     if is_static {
@@ -1718,6 +1811,7 @@ pub(crate) fn lower_closure_function(
     by_ref_return: bool,
     loop_storage_scope: String,
     source_is_generator: bool,
+    declaration_span: crate::span::Span,
 ) -> FunctionSig {
     let mut signature = closure_signature_from_ast(
         params,
@@ -1740,6 +1834,7 @@ pub(crate) fn lower_closure_function(
         logical_captures,
         self_ref_callable_capture,
         loop_storage_scope,
+        declaration_span,
         None,
     )
 }
@@ -1770,6 +1865,7 @@ pub(crate) fn lower_closure_function_with_context(
     by_ref_return: bool,
     loop_storage_scope: String,
     source_is_generator: bool,
+    declaration_span: crate::span::Span,
 ) -> FunctionSig {
     let mut signature = closure_signature_from_ast(
         params,
@@ -1806,6 +1902,7 @@ pub(crate) fn lower_closure_function_with_context(
         logical_captures,
         self_ref_callable_capture,
         loop_storage_scope,
+        declaration_span,
         None,
     )
 }
@@ -1821,6 +1918,7 @@ fn lower_closure_function_with_signature(
     logical_captures: &[(String, PhpType, bool)],
     self_ref_callable_capture: Option<&str>,
     loop_storage_scope: String,
+    declaration_span: crate::span::Span,
     callable_default: Option<Expr>,
 ) -> FunctionSig {
     closure_defaults::lower_helpers(parent, name, &signature);
@@ -1835,6 +1933,8 @@ fn lower_closure_function_with_signature(
         closure_body_return_type.clone(),
     );
     function.lexical_class = parent.current_class.clone();
+    function.declaration_span = Some(declaration_span);
+    function.static_variables = collect_static_variables(body);
     function.callable_default = callable_default;
     function.display_name = parent.take_closure_display_name(name);
     function.flags = FunctionFlags {
