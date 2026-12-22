@@ -280,6 +280,12 @@ pub fn e_new_fq(class_name: &str, args: Vec<Expr>) -> Expr {
     )
 }
 
+/// Builds `name(...)`, a closure over a function.
+pub fn e_function_closure(name: &str) -> Expr {
+    let target = crate::parser::ast::CallableTarget::Function(Name::unqualified(name));
+    Expr::new(ExprKind::FirstClassCallable(target), node_span())
+}
+
 /// `new $var(args)` — the class is named by a runtime string expression.
 pub fn e_new_dynamic(name_expr: Expr, args: Vec<Expr>) -> Expr {
     Expr::new(

@@ -220,13 +220,15 @@ impl Builder<'_> {
 
     /// Flattens the class-likes declared in source, in declaration order.
     fn source_classes(&self) -> Vec<ClassLike> {
-        let mut statements: Vec<&Stmt> = self
+        let mut declared: Vec<(&String, &Stmt)> = self
             .declarations
-            .values()
-            .copied()
-            .filter(|stmt| !matches!(stmt.kind, StmtKind::FunctionDecl { .. }))
+            .iter()
+            .map(|(key, stmt)| (key, *stmt))
+            .filter(|(_, stmt)| !matches!(stmt.kind, StmtKind::FunctionDecl { .. }))
             .collect();
-        statements.sort_by_key(|stmt| (stmt.span.source_id(), stmt.span.line, stmt.span.col));
+        // Compiler-built declarations share one empty span, so their name decides.
+        declared.sort_by_key(|(key, stmt)| (stmt.span.source_id(), stmt.span.line, stmt.span.col, *key));
+        let statements: Vec<&Stmt> = declared.into_iter().map(|(_, stmt)| stmt).collect();
         // Flattening composes classes only, so a trait is also presented as a class that
         // declares the same members.
         let mut program: Vec<Stmt> = statements.iter().map(|stmt| (*stmt).clone()).collect();

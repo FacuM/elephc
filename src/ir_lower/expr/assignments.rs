@@ -732,11 +732,10 @@ fn lower_dynamic_property_assign_with_values(
     // every release. Pinning parks them for the window the throwing instruction occupies, so the
     // unwind path retires them through the record and the normal path unpins and retires them
     // exactly once, which is the contract call lowering already applies.
-    let pins = crate::ir_lower::expr::pin_in_flight_owners(
-        ctx,
-        &[property.value, value.value, object.value],
-        span,
-    );
+    // `PropertyWriteReceiver` already parks the receiver's own lease; only a box made here is new.
+    let mut throwing_owners = vec![property.value, value.value];
+    throwing_owners.extend(boxed_receiver.map(|boxed| boxed.value));
+    let pins = crate::ir_lower::expr::pin_in_flight_owners(ctx, &throwing_owners, span);
     // Runtime names can select either a consuming Mixed slot or a scalar slot that only reads
     // the box. Lend the store an owned temporary, so both choices leave one owner to retire here.
     let owns_value = ctx.value_is_owning_temporary(value);

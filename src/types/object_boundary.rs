@@ -141,7 +141,11 @@ pub(crate) fn downcast_param_boundary(
     let mut downcast = false;
     for source in sources {
         match source {
-            PhpType::Object(class) if !class.is_empty() => {
+            // A bare `object` can hold any class.
+            PhpType::Object(class) if class.is_empty() => {
+                downcast |= !boundary.classes.iter().any(String::is_empty);
+            }
+            PhpType::Object(class) => {
                 let fits = boundary.classes.iter().any(|declared| is_a(class, declared));
                 downcast |= !fits && boundary.classes.iter().any(|declared| is_a(declared, class));
             }
@@ -168,6 +172,8 @@ mod tests {
         assert!(downcast_param_boundary(&object("Shape"), &nullable, is_a).is_none());
         assert!(downcast_param_boundary(&object("Other"), &object("Shape"), is_a).is_none());
         assert!(downcast_param_boundary(&PhpType::Int, &object("Shape"), is_a).is_none());
+        assert!(downcast_param_boundary(&object("Circle"), &object(""), is_a).is_some());
+        assert!(downcast_param_boundary(&object(""), &object(""), is_a).is_none());
         let scalar = PhpType::Union(vec![object("Shape"), PhpType::Int]);
         assert!(downcast_param_boundary(&object("Circle"), &scalar, is_a).is_none());
     }

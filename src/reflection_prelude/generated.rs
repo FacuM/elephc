@@ -16,6 +16,8 @@ use crate::synthetic_class::*;
 /// `__elephc_refl_x_blob` — transcribed from the PHP form.
 fn decl_fn_elephc_refl_x_blob() -> Stmt {
     function("__elephc_refl_x_blob")
+        .param("key", TypeExpr::Str)
+        .keep_unread_params()
         .returns(TypeExpr::Str)
         .body(vec![
             s_return(e_str("")),
@@ -160,18 +162,8 @@ fn decl_fn_elephc_refl_record() -> Stmt {
                 vec![],
                 None,
             ),
-            s_assign("blob", e_call("__elephc_refl_x_blob", vec![])),
-            s_assign("at", e_call("strpos", vec![e_var("blob"), e_binop(e_binop(e_str("\n#"), BinOp::Concat, e_var("key")), BinOp::Concat, e_str("\n"))])),
-            s_assign("record", e_null()),
-            s_if(
-                e_binop(e_var("at"), BinOp::StrictNotEq, e_bool(false)),
-                vec![
-                    s_assign("at", e_binop(e_var("at"), BinOp::Add, e_binop(e_call("strlen", vec![e_var("key")]), BinOp::Add, e_int(3)))),
-                    s_assign("record", e_call("unserialize", vec![e_call("substr", vec![e_var("blob"), e_var("at"), e_binop(e_call("strpos", vec![e_var("blob"), e_str("\n#"), e_var("at")]), BinOp::Sub, e_var("at"))])])),
-                ],
-                vec![],
-                None,
-            ),
+            s_assign("text", e_call("__elephc_refl_x_blob", vec![e_var("key")])),
+            s_assign("record", e_ternary(e_binop(e_var("text"), BinOp::StrictEq, e_str("")), e_null(), e_call("unserialize", vec![e_var("text")]))),
             s_array_assign("cache", e_var("key"), e_var("record")),
             s_return(e_var("record")),
         ])
@@ -2415,6 +2407,483 @@ fn decl_class_reflectionfunctionabstract() -> Stmt {
         .build()
 }
 
+/// `__elephc_refl_run_compare` — transcribed from the PHP form.
+fn decl_fn_elephc_refl_run_compare() -> Stmt {
+    function("__elephc_refl_run_compare")
+        .param("a", t_mixed())
+        .param("b", t_mixed())
+        .param("how", t_mixed())
+        .returns(TypeExpr::Int)
+        .body(vec![
+            s_if(
+                e_binop(e_var("how"), BinOp::StrictEq, e_int(1)),
+                vec![
+                    s_return(e_binop(e_var("a"), BinOp::Spaceship, e_var("b"))),
+                ],
+                vec![],
+                None,
+            ),
+            s_if(
+                e_binop(e_var("how"), BinOp::StrictEq, e_int(2)),
+                vec![
+                    s_return(e_binop(e_var("b"), BinOp::Spaceship, e_var("a"))),
+                ],
+                vec![],
+                None,
+            ),
+            s_if(
+                e_binop(e_var("how"), BinOp::StrictEq, e_int(3)),
+                vec![
+                    s_return(e_call("strnatcmp", vec![e_cast(CastType::String, e_var("a")), e_cast(CastType::String, e_var("b"))])),
+                ],
+                vec![],
+                None,
+            ),
+            s_if(
+                e_binop(e_var("how"), BinOp::StrictEq, e_int(4)),
+                vec![
+                    s_return(e_call("strnatcasecmp", vec![e_cast(CastType::String, e_var("a")), e_cast(CastType::String, e_var("b"))])),
+                ],
+                vec![],
+                None,
+            ),
+            s_return(e_cast(CastType::Int, e_closure_call("how", vec![e_var("a"), e_var("b")]))),
+        ])
+        .build()
+}
+
+/// `__elephc_refl_run_ordered` — transcribed from the PHP form.
+fn decl_fn_elephc_refl_run_ordered() -> Stmt {
+    function("__elephc_refl_run_ordered")
+        .param("array", t_array())
+        .param("how", t_mixed())
+        .returns(t_array())
+        .body(vec![
+            s_assign("keys", e_call("array_keys", vec![e_var("array")])),
+            s_assign("total", e_call("count", vec![e_var("keys")])),
+            s_for(Some(s_assign("width", e_int(1))), Some(e_binop(e_var("width"), BinOp::Lt, e_var("total"))), Some(s_assign("width", e_binop(e_var("width"), BinOp::Mul, e_int(2)))), vec![
+                s_assign("merged", e_array(vec![])),
+                s_for(Some(s_assign("start", e_int(0))), Some(e_binop(e_var("start"), BinOp::Lt, e_var("total"))), Some(s_assign("start", e_binop(e_var("start"), BinOp::Add, e_binop(e_int(2), BinOp::Mul, e_var("width"))))), vec![
+                    s_assign("left", e_var("start")),
+                    s_assign("middle", e_call("min", vec![e_binop(e_var("start"), BinOp::Add, e_var("width")), e_var("total")])),
+                    s_assign("right", e_var("middle")),
+                    s_assign("end", e_call("min", vec![e_binop(e_var("start"), BinOp::Add, e_binop(e_int(2), BinOp::Mul, e_var("width"))), e_var("total")])),
+                    s_while(e_binop(e_binop(e_var("left"), BinOp::Lt, e_var("middle")), BinOp::Or, e_binop(e_var("right"), BinOp::Lt, e_var("end"))), vec![
+                        s_if(
+                            e_binop(e_binop(e_var("right"), BinOp::GtEq, e_var("end")), BinOp::Or, e_binop(e_binop(e_var("left"), BinOp::Lt, e_var("middle")), BinOp::And, e_binop(e_call("__elephc_refl_run_compare", vec![e_index(e_var("array"), e_index(e_var("keys"), e_var("left"))), e_index(e_var("array"), e_index(e_var("keys"), e_var("right"))), e_var("how")]), BinOp::LtEq, e_int(0)))),
+                            vec![
+                                s_array_push("merged", e_index(e_var("keys"), e_post_inc("left"))),
+                            ],
+                            vec![],
+                            Some(vec![
+                            s_array_push("merged", e_index(e_var("keys"), e_post_inc("right"))),
+                        ]),
+                        ),
+                    ]),
+                ]),
+                s_assign("keys", e_var("merged")),
+            ]),
+            s_assign("out", e_array(vec![])),
+            s_foreach(e_var("keys"), None, "key", vec![
+                s_array_assign("out", e_var("key"), e_index(e_var("array"), e_var("key"))),
+            ]),
+            s_return(e_var("out")),
+        ])
+        .build()
+}
+
+/// `__elephc_refl_run_sort` — transcribed from the PHP form.
+fn decl_fn_elephc_refl_run_sort() -> Stmt {
+    function("__elephc_refl_run_sort")
+        .param_by_ref("array", Some(t_array()))
+        .returns(TypeExpr::Bool)
+        .body(vec![
+            s_return(e_call("sort", vec![e_var("array")])),
+        ])
+        .build()
+}
+
+/// `__elephc_refl_run_rsort` — transcribed from the PHP form.
+fn decl_fn_elephc_refl_run_rsort() -> Stmt {
+    function("__elephc_refl_run_rsort")
+        .param_by_ref("array", Some(t_array()))
+        .returns(TypeExpr::Bool)
+        .body(vec![
+            s_return(e_call("rsort", vec![e_var("array")])),
+        ])
+        .build()
+}
+
+/// `__elephc_refl_run_asort` — transcribed from the PHP form.
+fn decl_fn_elephc_refl_run_asort() -> Stmt {
+    function("__elephc_refl_run_asort")
+        .param_by_ref("array", Some(t_array()))
+        .returns(TypeExpr::Bool)
+        .body(vec![
+            s_assign("array", e_call("__elephc_refl_run_ordered", vec![e_var("array"), e_int(1)])),
+            s_return(e_bool(true)),
+        ])
+        .build()
+}
+
+/// `__elephc_refl_run_arsort` — transcribed from the PHP form.
+fn decl_fn_elephc_refl_run_arsort() -> Stmt {
+    function("__elephc_refl_run_arsort")
+        .param_by_ref("array", Some(t_array()))
+        .returns(TypeExpr::Bool)
+        .body(vec![
+            s_assign("array", e_call("__elephc_refl_run_ordered", vec![e_var("array"), e_int(2)])),
+            s_return(e_bool(true)),
+        ])
+        .build()
+}
+
+/// `__elephc_refl_run_ksort` — transcribed from the PHP form.
+fn decl_fn_elephc_refl_run_ksort() -> Stmt {
+    function("__elephc_refl_run_ksort")
+        .param_by_ref("array", Some(t_array()))
+        .param_default("flags", TypeExpr::Int, e_const("SORT_REGULAR"))
+        .returns(TypeExpr::Bool)
+        .body(vec![
+            s_return(e_call("ksort", vec![e_var("array"), e_var("flags")])),
+        ])
+        .build()
+}
+
+/// `__elephc_refl_run_krsort` — transcribed from the PHP form.
+fn decl_fn_elephc_refl_run_krsort() -> Stmt {
+    function("__elephc_refl_run_krsort")
+        .param_by_ref("array", Some(t_array()))
+        .param_default("flags", TypeExpr::Int, e_const("SORT_REGULAR"))
+        .returns(TypeExpr::Bool)
+        .body(vec![
+            s_return(e_call("krsort", vec![e_var("array"), e_var("flags")])),
+        ])
+        .build()
+}
+
+/// `__elephc_refl_run_usort` — transcribed from the PHP form.
+fn decl_fn_elephc_refl_run_usort() -> Stmt {
+    function("__elephc_refl_run_usort")
+        .param_by_ref("array", Some(t_array()))
+        .param("callback", t_class("callable"))
+        .returns(TypeExpr::Bool)
+        .body(vec![
+            s_return(e_call("usort", vec![e_var("array"), e_var("callback")])),
+        ])
+        .build()
+}
+
+/// `__elephc_refl_run_uasort` — transcribed from the PHP form.
+fn decl_fn_elephc_refl_run_uasort() -> Stmt {
+    function("__elephc_refl_run_uasort")
+        .param_by_ref("array", Some(t_array()))
+        .param("callback", t_class("callable"))
+        .returns(TypeExpr::Bool)
+        .body(vec![
+            s_assign("array", e_call("__elephc_refl_run_ordered", vec![e_var("array"), e_var("callback")])),
+            s_return(e_bool(true)),
+        ])
+        .build()
+}
+
+/// `__elephc_refl_run_uksort` — transcribed from the PHP form.
+fn decl_fn_elephc_refl_run_uksort() -> Stmt {
+    function("__elephc_refl_run_uksort")
+        .param_by_ref("array", Some(t_array()))
+        .param("callback", t_class("callable"))
+        .returns(TypeExpr::Bool)
+        .body(vec![
+            s_assign("keys", e_call("array_keys", vec![e_var("array")])),
+            s_expr(e_call("usort", vec![e_var("keys"), e_var("callback")])),
+            s_assign("out", e_array(vec![])),
+            s_foreach(e_var("keys"), None, "key", vec![
+                s_array_assign("out", e_var("key"), e_index(e_var("array"), e_var("key"))),
+            ]),
+            s_assign("array", e_var("out")),
+            s_return(e_bool(true)),
+        ])
+        .build()
+}
+
+/// `__elephc_refl_run_natsort` — transcribed from the PHP form.
+fn decl_fn_elephc_refl_run_natsort() -> Stmt {
+    function("__elephc_refl_run_natsort")
+        .param_by_ref("array", Some(t_array()))
+        .returns(TypeExpr::Bool)
+        .body(vec![
+            s_assign("array", e_call("__elephc_refl_run_ordered", vec![e_var("array"), e_int(3)])),
+            s_return(e_bool(true)),
+        ])
+        .build()
+}
+
+/// `__elephc_refl_run_natcasesort` — transcribed from the PHP form.
+fn decl_fn_elephc_refl_run_natcasesort() -> Stmt {
+    function("__elephc_refl_run_natcasesort")
+        .param_by_ref("array", Some(t_array()))
+        .returns(TypeExpr::Bool)
+        .body(vec![
+            s_assign("array", e_call("__elephc_refl_run_ordered", vec![e_var("array"), e_int(4)])),
+            s_return(e_bool(true)),
+        ])
+        .build()
+}
+
+/// `__elephc_refl_run_shuffle` — transcribed from the PHP form.
+fn decl_fn_elephc_refl_run_shuffle() -> Stmt {
+    function("__elephc_refl_run_shuffle")
+        .param_by_ref("array", Some(t_array()))
+        .returns(TypeExpr::Bool)
+        .body(vec![
+            s_assign("array", e_call("array_values", vec![e_var("array")])),
+            s_for(Some(s_assign("i", e_binop(e_call("count", vec![e_var("array")]), BinOp::Sub, e_int(1)))), Some(e_binop(e_var("i"), BinOp::Gt, e_int(0))), Some(s_expr(e_post_dec("i"))), vec![
+                s_assign("j", e_call("random_int", vec![e_int(0), e_var("i")])),
+                s_assign("value", e_index(e_var("array"), e_var("i"))),
+                s_array_assign("array", e_var("i"), e_index(e_var("array"), e_var("j"))),
+                s_array_assign("array", e_var("j"), e_var("value")),
+            ]),
+            s_return(e_bool(true)),
+        ])
+        .build()
+}
+
+/// `__elephc_refl_run_array_pop` — transcribed from the PHP form.
+fn decl_fn_elephc_refl_run_array_pop() -> Stmt {
+    function("__elephc_refl_run_array_pop")
+        .param_by_ref("array", Some(t_array()))
+        .returns(t_mixed())
+        .body(vec![
+            s_return(e_call("array_pop", vec![e_var("array")])),
+        ])
+        .build()
+}
+
+/// `__elephc_refl_run_array_shift` — transcribed from the PHP form.
+fn decl_fn_elephc_refl_run_array_shift() -> Stmt {
+    function("__elephc_refl_run_array_shift")
+        .param_by_ref("array", Some(t_array()))
+        .returns(t_mixed())
+        .body(vec![
+            s_return(e_call("array_shift", vec![e_var("array")])),
+        ])
+        .build()
+}
+
+/// `__elephc_refl_run_array_push` — transcribed from the PHP form.
+fn decl_fn_elephc_refl_run_array_push() -> Stmt {
+    function("__elephc_refl_run_array_push")
+        .param_by_ref("array", Some(t_array()))
+        .variadic("values", Some(t_mixed()))
+        .returns(TypeExpr::Int)
+        .body(vec![
+            s_foreach(e_var("values"), None, "value", vec![
+                s_array_push("array", e_var("value")),
+            ]),
+            s_return(e_call("count", vec![e_var("array")])),
+        ])
+        .build()
+}
+
+/// `__elephc_refl_run_array_unshift` — transcribed from the PHP form.
+fn decl_fn_elephc_refl_run_array_unshift() -> Stmt {
+    function("__elephc_refl_run_array_unshift")
+        .param_by_ref("array", Some(t_array()))
+        .variadic("values", Some(t_mixed()))
+        .returns(TypeExpr::Int)
+        .body(vec![
+            s_assign("out", e_var("values")),
+            s_foreach(e_var("array"), Some("key"), "value", vec![
+                s_if(
+                    e_call("is_int", vec![e_var("key")]),
+                    vec![
+                        s_array_push("out", e_var("value")),
+                    ],
+                    vec![],
+                    Some(vec![
+                    s_array_assign("out", e_var("key"), e_var("value")),
+                ]),
+                ),
+            ]),
+            s_assign("array", e_var("out")),
+            s_return(e_call("count", vec![e_var("out")])),
+        ])
+        .build()
+}
+
+/// `__elephc_refl_run_count` — transcribed from the PHP form.
+fn decl_fn_elephc_refl_run_count() -> Stmt {
+    function("__elephc_refl_run_count")
+        .param("value", t_union(vec![t_class("Countable"), t_array()]))
+        .param_default("mode", TypeExpr::Int, e_const("COUNT_NORMAL"))
+        .returns(TypeExpr::Int)
+        .body(vec![
+            s_assign("total", e_call("count", vec![e_var("value")])),
+            s_if(
+                e_binop(e_binop(e_var("mode"), BinOp::StrictEq, e_const("COUNT_RECURSIVE")), BinOp::And, e_call("is_array", vec![e_var("value")])),
+                vec![
+                    s_foreach(e_var("value"), None, "item", vec![
+                        s_if(
+                            e_call("is_array", vec![e_var("item")]),
+                            vec![
+                                s_assign("total", e_binop(e_var("total"), BinOp::Add, e_call("__elephc_refl_run_count", vec![e_var("item"), e_var("mode")]))),
+                            ],
+                            vec![],
+                            None,
+                        ),
+                    ]),
+                ],
+                vec![],
+                None,
+            ),
+            s_return(e_var("total")),
+        ])
+        .build()
+}
+
+/// `__elephc_refl_run_max` — transcribed from the PHP form.
+fn decl_fn_elephc_refl_run_max() -> Stmt {
+    function("__elephc_refl_run_max")
+        .variadic("values", Some(t_mixed()))
+        .returns(t_mixed())
+        .body(vec![
+            s_return(e_call("__elephc_refl_run_extreme", vec![e_var("values"), e_int(1)])),
+        ])
+        .build()
+}
+
+/// `__elephc_refl_run_min` — transcribed from the PHP form.
+fn decl_fn_elephc_refl_run_min() -> Stmt {
+    function("__elephc_refl_run_min")
+        .variadic("values", Some(t_mixed()))
+        .returns(t_mixed())
+        .body(vec![
+            s_return(e_call("__elephc_refl_run_extreme", vec![e_var("values"), e_neg(e_int(1))])),
+        ])
+        .build()
+}
+
+/// `__elephc_refl_run_extreme` — transcribed from the PHP form.
+fn decl_fn_elephc_refl_run_extreme() -> Stmt {
+    function("__elephc_refl_run_extreme")
+        .param("values", t_array())
+        .param("sign", TypeExpr::Int)
+        .returns(t_mixed())
+        .body(vec![
+            s_if(
+                e_binop(e_call("count", vec![e_var("values")]), BinOp::StrictEq, e_int(1)),
+                vec![
+                    s_assign("list", e_index(e_var("values"), e_int(0))),
+                    s_assign("name", e_ternary(e_binop(e_var("sign"), BinOp::StrictEq, e_int(1)), e_str("max"), e_str("min"))),
+                    s_if(
+                        e_not(e_call("is_array", vec![e_var("list")])),
+                        vec![
+                            s_throw(e_new("TypeError", vec![e_binop(e_binop(e_binop(e_var("name"), BinOp::Concat, e_str("(): Argument #1 ($value) must be of type array, ")), BinOp::Concat, e_call("get_debug_type", vec![e_var("list")])), BinOp::Concat, e_str(" given"))])),
+                        ],
+                        vec![],
+                        None,
+                    ),
+                    s_if(
+                        e_binop(e_var("list"), BinOp::StrictEq, e_array(vec![])),
+                        vec![
+                            s_throw(e_new("ValueError", vec![e_binop(e_var("name"), BinOp::Concat, e_str("(): Argument #1 ($value) must contain at least one element"))])),
+                        ],
+                        vec![],
+                        None,
+                    ),
+                    s_assign("values", e_var("list")),
+                ],
+                vec![],
+                None,
+            ),
+            s_assign("best", e_null()),
+            s_assign("first", e_bool(true)),
+            s_foreach(e_var("values"), None, "value", vec![
+                s_if(
+                    e_binop(e_var("first"), BinOp::Or, e_binop(e_binop(e_var("value"), BinOp::Spaceship, e_var("best")), BinOp::StrictEq, e_var("sign"))),
+                    vec![
+                        s_assign("best", e_var("value")),
+                        s_assign("first", e_bool(false)),
+                    ],
+                    vec![],
+                    None,
+                ),
+            ]),
+            s_return(e_var("best")),
+        ])
+        .build()
+}
+
+/// `__elephc_refl_run` — transcribed from the PHP form.
+fn decl_fn_elephc_refl_run() -> Stmt {
+    function("__elephc_refl_run")
+        .param("name", TypeExpr::Str)
+        .returns(t_mixed())
+        .body(vec![
+            s_switch(e_var("name"), vec![
+                (vec![e_str("sort")], vec![
+                    s_return(e_function_closure("__elephc_refl_run_sort")),
+                ]),
+                (vec![e_str("rsort")], vec![
+                    s_return(e_function_closure("__elephc_refl_run_rsort")),
+                ]),
+                (vec![e_str("asort")], vec![
+                    s_return(e_function_closure("__elephc_refl_run_asort")),
+                ]),
+                (vec![e_str("arsort")], vec![
+                    s_return(e_function_closure("__elephc_refl_run_arsort")),
+                ]),
+                (vec![e_str("ksort")], vec![
+                    s_return(e_function_closure("__elephc_refl_run_ksort")),
+                ]),
+                (vec![e_str("krsort")], vec![
+                    s_return(e_function_closure("__elephc_refl_run_krsort")),
+                ]),
+                (vec![e_str("usort")], vec![
+                    s_return(e_function_closure("__elephc_refl_run_usort")),
+                ]),
+                (vec![e_str("uasort")], vec![
+                    s_return(e_function_closure("__elephc_refl_run_uasort")),
+                ]),
+                (vec![e_str("uksort")], vec![
+                    s_return(e_function_closure("__elephc_refl_run_uksort")),
+                ]),
+                (vec![e_str("natsort")], vec![
+                    s_return(e_function_closure("__elephc_refl_run_natsort")),
+                ]),
+                (vec![e_str("natcasesort")], vec![
+                    s_return(e_function_closure("__elephc_refl_run_natcasesort")),
+                ]),
+                (vec![e_str("shuffle")], vec![
+                    s_return(e_function_closure("__elephc_refl_run_shuffle")),
+                ]),
+                (vec![e_str("array_pop")], vec![
+                    s_return(e_function_closure("__elephc_refl_run_array_pop")),
+                ]),
+                (vec![e_str("array_shift")], vec![
+                    s_return(e_function_closure("__elephc_refl_run_array_shift")),
+                ]),
+                (vec![e_str("array_push")], vec![
+                    s_return(e_function_closure("__elephc_refl_run_array_push")),
+                ]),
+                (vec![e_str("array_unshift")], vec![
+                    s_return(e_function_closure("__elephc_refl_run_array_unshift")),
+                ]),
+                (vec![e_str("count")], vec![
+                    s_return(e_function_closure("__elephc_refl_run_count")),
+                ]),
+                (vec![e_str("max")], vec![
+                    s_return(e_function_closure("__elephc_refl_run_max")),
+                ]),
+                (vec![e_str("min")], vec![
+                    s_return(e_function_closure("__elephc_refl_run_min")),
+                ]),
+            ], None),
+            s_return(e_var("name")),
+        ])
+        .build()
+}
+
 /// `ReflectionFunction` — transcribed from the PHP form.
 fn decl_class_reflectionfunction() -> Stmt {
     class("ReflectionFunction")
@@ -2517,15 +2986,23 @@ fn decl_class_reflectionfunction() -> Stmt {
                         vec![],
                         None,
                     ),
-                    s_assign("f", e_index(e_this_prop("__f"), e_str("n"))),
+                    s_assign("f", e_method_call(e_this(), "__elephc_target", vec![])),
                     s_return(e_closure_call("f", vec![e_spread(e_var("args"))])),
+                ]),
+        )
+        .method(
+            method("__elephc_target")
+                .protected()
+                .returns(t_mixed())
+                .body(vec![
+                    s_return(e_ternary(e_call("isset", vec![e_index(e_this_prop("__f"), e_str("int"))]), e_call("__elephc_refl_run", vec![e_index(e_this_prop("__f"), e_str("n"))]), e_index(e_this_prop("__f"), e_str("n")))),
                 ]),
         )
         .method(
             method("getClosure")
                 .returns(t_class("Closure"))
                 .body(vec![
-                    s_return(e_call("__elephc_refl_closure", vec![e_null_coalesce(e_this_prop("__closure"), e_static_call("Closure", "fromCallable", vec![e_index(e_this_prop("__f"), e_str("n"))]))])),
+                    s_return(e_call("__elephc_refl_closure", vec![e_null_coalesce(e_this_prop("__closure"), e_static_call("Closure", "fromCallable", vec![e_method_call(e_this(), "__elephc_target", vec![])]))])),
                 ]),
         )
         .build()
@@ -4398,7 +4875,17 @@ fn decl_class_reflectionproperty() -> Stmt {
                 .body(vec![
                     s_assign("class", e_this_prop("__c")),
                     s_assign("property", e_this_prop("__p")),
+                    s_assign("backed", e_bool(false)),
                     s_while(e_not(e_call("isset", vec![e_index(e_var("property"), e_var("kind"))])), vec![
+                        s_assign("flags", e_null_coalesce(e_index(e_var("property"), e_str("flags")), e_int(576))),
+                        s_if(
+                            e_binop(e_not(e_binop(e_var("flags"), BinOp::BitAnd, e_int(576))), BinOp::And, e_binop(e_binop(e_var("kind"), BinOp::StrictEq, e_str("get")), BinOp::Or, e_not(e_binop(e_var("flags"), BinOp::BitAnd, e_int(128))))),
+                            vec![
+                                s_assign("backed", e_bool(true)),
+                            ],
+                            vec![],
+                            None,
+                        ),
                         s_if(
                             e_binop(e_binop(e_var("property"), BinOp::StrictEq, e_null()), BinOp::Or, e_not(e_call("isset", vec![e_index(e_var("class"), e_str("parent"))]))),
                             vec![
@@ -4429,6 +4916,14 @@ fn decl_class_reflectionproperty() -> Stmt {
                         ),
                     ]),
                     s_assign("at", e_index(e_var("property"), e_var("kind"))),
+                    s_if(
+                        e_binop(e_var("backed"), BinOp::And, e_call("is_array", vec![e_var("at")])),
+                        vec![
+                            s_return(e_null()),
+                        ],
+                        vec![],
+                        None,
+                    ),
                     s_assign("m", e_call("__elephc_refl_op_alloc", vec![e_str("ReflectionMethod")])),
                     s_if(
                         e_call("is_array", vec![e_var("at")]),
@@ -7534,6 +8029,29 @@ pub(crate) fn declarations() -> Program {
             decl_fn_elephc_refl_prototype(),
             decl_fn_elephc_refl_arity(),
             decl_class_reflectionfunctionabstract(),
+            decl_fn_elephc_refl_run_compare(),
+            decl_fn_elephc_refl_run_ordered(),
+            decl_fn_elephc_refl_run_sort(),
+            decl_fn_elephc_refl_run_rsort(),
+            decl_fn_elephc_refl_run_asort(),
+            decl_fn_elephc_refl_run_arsort(),
+            decl_fn_elephc_refl_run_ksort(),
+            decl_fn_elephc_refl_run_krsort(),
+            decl_fn_elephc_refl_run_usort(),
+            decl_fn_elephc_refl_run_uasort(),
+            decl_fn_elephc_refl_run_uksort(),
+            decl_fn_elephc_refl_run_natsort(),
+            decl_fn_elephc_refl_run_natcasesort(),
+            decl_fn_elephc_refl_run_shuffle(),
+            decl_fn_elephc_refl_run_array_pop(),
+            decl_fn_elephc_refl_run_array_shift(),
+            decl_fn_elephc_refl_run_array_push(),
+            decl_fn_elephc_refl_run_array_unshift(),
+            decl_fn_elephc_refl_run_count(),
+            decl_fn_elephc_refl_run_max(),
+            decl_fn_elephc_refl_run_min(),
+            decl_fn_elephc_refl_run_extreme(),
+            decl_fn_elephc_refl_run(),
             decl_class_reflectionfunction(),
             decl_class_reflectionmethod(),
             decl_fn_elephc_refl_parameter_owner(),

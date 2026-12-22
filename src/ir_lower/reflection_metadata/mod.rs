@@ -32,7 +32,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use crate::ir::Module;
 use crate::names::{php_symbol_key, Name};
 use crate::reflection_prelude::{is_program_source, user_usage, PLACEHOLDER_PREFIX as PREFIX};
-use crate::parser::ast::{AttributeGroup, Expr, ExprKind, Program, Stmt, StmtKind, TypeExpr};
+use crate::parser::ast::{AttributeGroup, BinOp, CallableTarget, CastType, Expr, ExprKind, Program, Stmt, StmtKind, TypeExpr};
 use crate::span::Span;
 use crate::types::{CheckResult, FunctionSig, PhpType};
 
@@ -372,12 +372,44 @@ impl Emitter<'_> {
         self.wanted.contains(&format!("{PREFIX}{suffix}"))
     }
 
-    /// Writes the function that returns the record text.
+    /// Writes the function that returns the text of one record, or an empty string.
+    ///
+    /// It searches the literal in place: a function returning the whole text would copy it.
     fn blob(&mut self, blob: String) {
-        if self.wants("blob") {
-            let body = vec![return_stmt(Expr::new(ExprKind::StringLiteral(blob), Span::dummy()))];
-            self.function(&format!("{PREFIX}blob"), &[], PhpType::Str, None, body);
+        if !self.wants("blob") {
+            return;
         }
+        let binary = |left: Expr, op: BinOp, right: Expr| {
+            Expr::new(ExprKind::BinaryOp { left: Box::new(left), op, right: Box::new(right) }, Span::dummy())
+        };
+        let assign = |name: &str, value: Expr| {
+            Stmt::new(StmtKind::Assign { name: name.to_string(), value }, Span::dummy())
+        };
+        let integer = |expr: Expr| {
+            Expr::new(ExprKind::Cast { target: CastType::Int, expr: Box::new(expr) }, Span::dummy())
+        };
+        let text = || string(&blob);
+        let marker = binary(binary(string("\n#"), BinOp::Concat, variable("key")), BinOp::Concat, string("\n"));
+        let missing = binary(variable("at"), BinOp::StrictEq, Expr::new(ExprKind::BoolLiteral(false), Span::dummy()));
+        let from = binary(integer(variable("at")), BinOp::Add, call("strlen", vec![variable("marker")]));
+        let end = integer(call("strpos", vec![text(), string("\n#"), variable("from")]));
+        let length = binary(end, BinOp::Sub, variable("from"));
+        let body = vec![
+            assign("marker", marker),
+            assign("at", call("strpos", vec![text(), variable("marker")])),
+            Stmt::new(
+                StmtKind::If {
+                    condition: missing,
+                    then_body: vec![return_stmt(string(""))],
+                    elseif_clauses: Vec::new(),
+                    else_body: None,
+                },
+                Span::dummy(),
+            ),
+            assign("from", from),
+            return_stmt(call("substr", vec![text(), variable("from"), length])),
+        ];
+        self.function(&format!("{PREFIX}blob"), &[("key", PhpType::Str)], PhpType::Str, None, body);
     }
 
     /// Writes one evaluator per class scope and the dispatcher that selects it by id.
@@ -526,7 +558,6 @@ fn uses_this(body: &[Stmt]) -> bool {
 
 /// Returns whether a generated expression reads `$this`.
 fn names_this(expr: &Expr) -> bool {
-    use crate::parser::ast::CallableTarget;
     match &expr.kind {
         ExprKind::This => true,
         ExprKind::Variable(name) => name == "this",

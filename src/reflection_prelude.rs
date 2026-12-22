@@ -227,7 +227,7 @@ pub fn inject_if_used(
     set_active(false);
     crate::compiler_stack::with_compiler_stack(|| {
         if !crate::ir_lower::body_contains_eval_call(&program) {
-            if !force && !crate::types::checker::program_may_reference_reflection(&program) {
+            if !force && !crate::types::checker::program_names_reflection(&program) {
                 return program;
             }
             let usage = crate::prelude_prune::usage::collect(&program);
@@ -235,6 +235,7 @@ pub fn inject_if_used(
             if !reflects_coroutines(&program, &usage) {
                 declarations = without_coroutines(declarations);
             }
+            keep_named_builtin_runners(&mut declarations, &usage);
             set_active(true);
             record_property_writes(&usage);
             inventory.record_program(PRELUDE_GROUP, &declarations);
@@ -279,6 +280,30 @@ fn ordinary_declarations(build: impl FnOnce() -> Program) -> Program {
         stmt.span = crate::span::Span::synthetic();
     }
     declarations
+}
+
+/// Leaves the builtins the program never names out of the table `ReflectionFunction::invoke()` uses.
+///
+/// Pruning then drops the functions that ran them.
+fn keep_named_builtin_runners(declarations: &mut Program, usage: &crate::prelude_prune::usage::Usage) {
+    if usage.functions.contains("get_defined_functions") || usage.methods.contains("getfunctions") {
+        return;
+    }
+    for stmt in declarations {
+        let StmtKind::FunctionDecl { name, body, .. } = &mut stmt.kind else { continue };
+        if name != "__elephc_refl_run" {
+            continue;
+        }
+        for stmt in body {
+            if let StmtKind::Switch { cases, .. } = &mut stmt.kind {
+                cases.retain(|(labels, _)| {
+                    labels.iter().any(|label| {
+                        matches!(&label.kind, ExprKind::StringLiteral(name) if usage.literals.contains(name))
+                    })
+                });
+            }
+        }
+    }
 }
 
 /// Leaves out what only `ReflectionGenerator` and `ReflectionFiber` use.

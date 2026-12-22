@@ -1249,6 +1249,9 @@ fn expr(value: &Expr, depth: usize) -> String {
             ),
             other => panic!("transcribe: unmodelled instanceof target {:?}", other),
         },
+        ExprKind::FirstClassCallable(crate::parser::ast::CallableTarget::Function(name)) => {
+            format!("e_function_closure({})", lit(&name_source(name)))
+        }
         ExprKind::NewDynamic { name_expr, args } => format!(
             "e_new_dynamic({}, {})",
             expr(name_expr, depth),

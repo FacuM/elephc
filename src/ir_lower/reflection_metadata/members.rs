@@ -95,8 +95,9 @@ impl Builder<'_> {
             record.set("promoted", Value::Bool(property.is_promoted));
             if let Some(default) = property.default.as_ref().filter(|_| !property.is_promoted) {
                 let default = widened_default(default, property.type_expr.as_ref());
-                // The engine converts a constant default of an instance property only.
-                let converted = property.type_expr.as_ref().filter(|_| !property.is_static);
+                // The engine converts a static default only when it is known as the class compiles.
+                let folds = !property.is_static || folds_while_compiling(&default);
+                let converted = property.type_expr.as_ref().filter(|_| folds);
                 let value = self.typed_value(&class.name, &default, converted);
                 self.default(&mut record, Some(&class.name), relative.is_some(), &default, value);
             }
@@ -312,6 +313,18 @@ pub(super) fn widened_default(default: &Expr, ty: Option<&TypeExpr>) -> Expr {
     match &default.kind {
         ExprKind::IntLiteral(value) if ty.is_some_and(widens_to_float) => Expr::new(ExprKind::FloatLiteral(*value as f64), default.span),
         _ => default.clone(),
+    }
+}
+
+/// Returns whether the engine already evaluates a constant expression when it compiles the class,
+/// which also converts it to the declared type.
+fn folds_while_compiling(expr: &Expr) -> bool {
+    match &expr.kind {
+        ExprKind::IntLiteral(_) => true,
+        ExprKind::ScopedConstantAccess { receiver, .. } => !matches!(receiver, StaticReceiver::Static),
+        ExprKind::Negate(inner) => folds_while_compiling(inner),
+        ExprKind::BinaryOp { left, right, .. } => folds_while_compiling(left) && folds_while_compiling(right),
+        _ => false,
     }
 }
 
