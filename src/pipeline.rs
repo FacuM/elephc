@@ -764,6 +764,7 @@ fn compile_config(mut config: CliConfig, entry: EntryKind<'_>) -> PipelineResult
         with_crates.contains("random") || autoloaded("random"),
         &mut prelude_inventory,
     );
+    let ast = crate::reflection_prelude::inject_if_used(ast, false, &mut prelude_inventory);
     timings.record_since("hash-prelude", phase_started);
 
     // Inject the testing runtime (`Elephc\Testing\TestCase`, `Runner`, the PHPUnit alias)

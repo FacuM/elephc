@@ -55,6 +55,9 @@ pub(super) enum StaticCallBinding<'a> {
 
 /// Returns whether a static receiver names `ReflectionMethod` or a user subclass of it.
 fn reflection_method_receiver(ctx: &LoweringContext<'_, '_>, name: &str) -> bool {
+    if crate::reflection_prelude::active() {
+        return false;
+    }
     let mut current = name.trim_start_matches('\\');
     for _ in 0..=ctx.classes.len() {
         if current == "ReflectionMethod" {
@@ -182,6 +185,9 @@ pub(super) fn lower_static_method_call_bound(
     object_receiver: Option<crate::ir::ValueId>,
     binding: StaticCallBinding<'_>,
 ) -> LoweredValue {
+    if let Some(value) = super::object_construction::lower_refused_engine_call(ctx, None, args, expr, PhpType::Mixed) {
+        return value;
+    }
     // `Closure::bind($closure, $newThis [, $scope])` is the static form of bindTo.
     if let StaticReceiver::Named(name) = receiver {
         if reflection_method_receiver(ctx, name.as_str())

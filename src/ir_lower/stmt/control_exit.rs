@@ -732,6 +732,7 @@ pub(super) fn acquire_borrowed_return_value(
                 | Op::NullsafePropGet
                 | Op::LoadStaticLocal
                 | Op::LoadStaticProperty
+                | Op::LoadReflectionStaticProperty
         )
     ) {
         return value;

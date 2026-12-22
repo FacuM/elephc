@@ -1038,6 +1038,41 @@ fn defer_union_object_param_check(
     Some(pin_evaluated_call_argument(ctx, boxed, arg.span))
 }
 
+/// Converts an argument an engine method accepts for a scalar parameter of another type.
+///
+/// Null is deprecated and becomes the type's empty value; a scalar given for a `Class|string`
+/// parameter becomes a string.
+fn convert_engine_argument(
+    ctx: &mut LoweringContext<'_, '_>,
+    param_ty: &PhpType,
+    value: LoweredValue,
+    arg: &Expr,
+) -> Option<LoweredValue> {
+    let crate::types::ThrowAccessKind::EngineConversion { deprecation } = &ctx.throw_access_site(arg.span)?.kind else {
+        return None;
+    };
+    let Some(message) = deprecation.clone() else {
+        if !matches!(param_ty, PhpType::Union(_)) {
+            return None;
+        }
+        let text = crate::ir_lower::expr::coerce_to_string(ctx, value, arg);
+        return Some(ctx.box_value_as_mixed(text, param_ty.clone(), Some(arg.span)));
+    };
+    super::constants::emit_constant_deprecation(ctx, &message, arg.span);
+    let kind = match param_ty {
+        PhpType::Int => ExprKind::IntLiteral(0),
+        PhpType::Bool => ExprKind::BoolLiteral(false),
+        PhpType::Float => ExprKind::FloatLiteral(0.0),
+        _ => ExprKind::StringLiteral(String::new()),
+    };
+    let value = lower_expr(ctx, &Expr::new(kind, arg.span));
+    Some(if matches!(param_ty, PhpType::Union(_)) {
+        ctx.box_value_as_mixed(value, param_ty.clone(), Some(arg.span))
+    } else {
+        value
+    })
+}
+
 /// Coerces a positional argument to storage owned explicitly by EIR when required.
 ///
 /// Integer-to-float conversion selects the callee's floating-point ABI class. Mixed-to-string
@@ -1054,6 +1089,9 @@ pub(crate) fn coerce_scalar_arg_to_param_storage(
     let Some((_, param_ty)) = sig.params.get(index) else {
         return value;
     };
+    if let Some(converted) = convert_engine_argument(ctx, param_ty, value, arg) {
+        return converted;
+    }
     // A `mixed` or `object|null` source is checked from a rooted copy first; the re-reading
     // guard below keeps the `Class|false` / `Class|null` unions it already covered.
     let by_reference = sig.ref_params.get(index).copied().unwrap_or(false);
@@ -1704,7 +1742,7 @@ fn unbox_hash_param_storage(
 
 /// Extracts a statically checked callable whose merge storage became a Mixed cell.
 /// The backend retains the descriptor, so the extracted EIR value must own that lease.
-pub(super) fn unbox_callable_param_storage(
+pub(crate) fn unbox_callable_param_storage(
     ctx: &mut LoweringContext<'_, '_>,
     value: LoweredValue,
     span: Option<crate::span::Span>,

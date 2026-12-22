@@ -90,6 +90,7 @@ use default_members::*;
 use parameter_defaults::*;
 use object_defaults::*;
 use default_export::*;
+pub(crate) use default_export::reflection_default_text;
 use names_constants::*;
 use constant_arrays::*;
 use operand_extract::*;

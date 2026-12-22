@@ -299,6 +299,12 @@ fn reflection_receiver_has_public_mirror_handler(
     receiver: LoweredValue,
     property: &str,
 ) -> bool {
+    // The reflectors' own PHP bodies are the engine's initialization, not a user write.
+    if crate::reflection_prelude::active()
+        && ctx.current_class.as_deref().and_then(|class| ctx.classes.get(class)).is_some_and(|class| class.is_internal)
+    {
+        return false;
+    }
     let ty = ctx.builder.value_php_type(receiver.value);
     let class = match &ty {
         PhpType::Object(class) => Some(class.as_str()),

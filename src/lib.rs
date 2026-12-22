@@ -102,6 +102,7 @@ pub mod parse_str_prelude;
 pub mod proc_prelude;
 #[doc(hidden)]
 pub mod random_prelude;
+pub mod reflection_prelude;
 #[doc(hidden)]
 pub mod uri_prelude;
 /// Incremental hashing standard-library prelude injection.

@@ -299,6 +299,12 @@ impl Scanner<'_> {
             let class = self.record_class("SensitiveParameterValue");
             self.usage.instantiated_classes.insert(class);
         }
+        if key == "__elephc_refl_op_alloc" {
+            if let Some(ExprKind::StringLiteral(class)) = args.first().map(|arg| &arg.kind) {
+                let class = self.record_class(class);
+                self.usage.instantiated_classes.insert(class);
+            }
+        }
         self.record_builtin_requirements(name, args);
         self.scan_builtin_callback_arguments(&key, args);
         self.scan_declaration_arguments(&key, args);
@@ -1465,6 +1471,7 @@ impl Scanner<'_> {
             .rsplit('\\')
             .next()
             .is_some_and(|name| name.starts_with("reflection"))
+            && !crate::reflection_prelude::active()
         {
             self.usage.hazards.dynamic_function = true;
             self.usage.hazards.dynamic_method = true;

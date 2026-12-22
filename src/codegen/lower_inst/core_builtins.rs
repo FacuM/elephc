@@ -97,6 +97,10 @@ pub(super) fn lower_core_builtin(
         CoreBuiltinOp::DiagnosticCallerFile => backtrace::lower_diagnostic_caller_file(ctx),
         CoreBuiltinOp::DeprecatedOnceBegin => handlers::lower_deprecated_once_begin(ctx, inst)?,
         CoreBuiltinOp::PublishCallStrictness => handlers::lower_publish_call_strictness(ctx, inst)?,
+        CoreBuiltinOp::ArrayReferenceId => introspection::lower_array_reference_id(ctx, inst)?,
+        CoreBuiltinOp::CoroutineBacktrace => backtrace::lower_coroutine_backtrace(ctx, inst)?,
+        CoreBuiltinOp::CoroutinePart => introspection::lower_coroutine_part(ctx, inst)?,
+        CoreBuiltinOp::ClosurePart => introspection::lower_closure_part(ctx, inst)?,
         CoreBuiltinOp::CallStrictTypes => handlers::lower_call_strict_types(ctx, inst)?,
         CoreBuiltinOp::GetDefinedConstants => constants::lower_get_defined_constants(ctx, inst)?,
         CoreBuiltinOp::GetDefinedVars => {

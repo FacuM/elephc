@@ -22,6 +22,7 @@ pub(crate) use builtin_spl_exceptions::SPL_EXCEPTION_HIERARCHY;
 /// builtin_stdclass
 pub(crate) mod builtin_stdclass;
 mod builtin_types;
+pub(crate) use builtin_types::program_may_reference_reflection;
 mod builtin_user_filter;
 pub(crate) mod builtins;
 mod callables;

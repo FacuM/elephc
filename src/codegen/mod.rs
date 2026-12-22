@@ -60,6 +60,7 @@ mod shared_helper;
 mod shared_mixed_string;
 mod shared_mbstring_callable;
 mod shared_state;
+pub(crate) use lower_inst::reflection_default_text;
 pub(crate) mod stack_guard;
 pub(crate) mod stack_numeric;
 pub mod value_placement;
@@ -356,6 +357,7 @@ pub fn generate_user_asm_from_ir_with_options_and_features(
     web: bool,
     web_isolation: WebIsolation,
 ) -> Result<GeneratedUserAsm> {
+    crate::reflection_prelude::set_active(module.reflection_prelude);
     // Function emission and the metadata tables ask for the referenced-class set many times;
     // it depends only on `module`, so it is computed once for the whole generation.
     let _class_names = ClassNameScope::enter(module);

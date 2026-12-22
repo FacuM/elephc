@@ -833,7 +833,14 @@ fn validate_instruction_immediate(
         IterEnd => require_immediate(inst_id, inst, "iterator-state local slot", |imm| {
             matches!(imm, Imm::LocalSlot(_))
         }),
-        StrCharAt | DynamicObjectNewWithoutConstructorMixed => {
+        DynamicObjectNewWithoutConstructorMixed => {
+            if matches!(inst.immediate, None | Some(Imm::Bool(_) | Imm::Data(_))) {
+                Ok(())
+            } else {
+                Err(ValidationError::UnexpectedImmediate(inst_id))
+            }
+        }
+        StrCharAt => {
             if matches!(inst.immediate, None | Some(Imm::Bool(_))) {
                 Ok(())
             } else {

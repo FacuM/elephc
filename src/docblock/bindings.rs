@@ -61,6 +61,23 @@ pub(crate) fn raw_doc_comment(span: Span) -> Option<String> {
     })
 }
 
+/// Returns the spans the first closure of a statement can start at, before any brace or `;`.
+fn first_closure_spans(tokens: &[SpannedToken]) -> Vec<Span> {
+    for (index, (token, meta)) in tokens.iter().enumerate() {
+        match token {
+            Token::Function if tokens.get(index + 1).is_some_and(|(next, _)| matches!(next, Token::Identifier(_))) => break,
+            Token::Function | Token::Fn => {
+                let is_static = index > 0 && matches!(tokens[index - 1].0, Token::Static);
+                let start = is_static.then(|| tokens[index - 1].1.span);
+                return start.into_iter().chain([meta.span]).collect();
+            }
+            Token::LBrace | Token::RBrace | Token::Semicolon | Token::Eof => break,
+            _ => {}
+        }
+    }
+    Vec::new()
+}
+
 /// Collects annotated declaration positions, including property declarator positions.
 pub(super) fn collect(source: &str) -> CollectedDocBlocks {
     let source = source.strip_prefix('\u{feff}').unwrap_or(source);
@@ -130,6 +147,9 @@ pub(super) fn collect(source: &str) -> CollectedDocBlocks {
                         }
                         raw_spans.push(meta.span);
                     }
+                    // PHP hands a docblock to the next function declaration, so one written before a
+                    // statement documents the first closure inside it.
+                    raw_spans.extend(first_closure_spans(&tokens[target..]));
                     for span in &raw_spans {
                         raw.push(((span.line, span.col), comment.to_string()));
                     }
@@ -142,6 +162,10 @@ pub(super) fn collect(source: &str) -> CollectedDocBlocks {
                                 | Token::Trait | Token::Enum | Token::LParen | Token::LBrace
                                 | Token::Semicolon | Token::Eof)
                             {
+                                // A method's AST span starts at `function`, after its modifiers.
+                                if target_is_modifier && matches!(token, Token::Function) {
+                                    annotation_spans.push(meta.span);
+                                }
                                 break;
                             }
                             if matches!(token, Token::Variable(_)) {

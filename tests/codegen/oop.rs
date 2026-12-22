@@ -124,3 +124,6 @@ pub(super) fn compile_reflection_dump(source: &str) -> String {
     }
     result
 }
+
+#[path = "oop/runtime_class_dispatch.rs"]
+mod runtime_class_dispatch;

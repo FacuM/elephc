@@ -1532,6 +1532,9 @@ fn fiber_callable_array_parts(expr: &Expr) -> Option<(&Expr, &str)> {
 /// `ReflectionParameter`, `ReflectionClassConstant`, `ReflectionEnumUnitCase`,
 /// `ReflectionEnumBackedCase`).
 fn is_reflection_owner_class(class_name: &str) -> bool {
+    if crate::reflection_prelude::active() {
+        return false;
+    }
     matches!(
         class_name,
         "ReflectionClass"

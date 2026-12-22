@@ -276,20 +276,7 @@ pub(super) fn lower_reflection_class_new_instance_without_constructor(
         }
     }
     let class_name = lower_property_get_from_value(ctx, object, "__name", Op::PropGet, expr);
-    let pins = pin_in_flight_owners(ctx, &[class_name.value], expr.span);
-    let result = ctx.emit_value(
-        Op::DynamicObjectNewWithoutConstructorMixed,
-        vec![class_name.value],
-        None,
-        PhpType::Mixed,
-        Op::DynamicObjectNewWithoutConstructorMixed.default_effects(),
-        Some(expr.span),
-    );
-    unpin_in_flight_owners(ctx, pins, expr.span);
-    if ctx.value_is_owning_temporary(class_name) {
-        crate::ir_lower::ownership::release_if_owned(ctx, class_name, Some(expr.span));
-    }
-    result
+    allocate_without_constructor(ctx, class_name, expr)
 }
 
 /// Returns whether `class_name` is one of the contract's internal-final classes.
@@ -308,6 +295,9 @@ pub(super) fn lower_reflection_class_static_property_value_call(
     args: &[Expr],
     expr: &Expr,
 ) -> Option<LoweredValue> {
+    if crate::reflection_prelude::active() {
+        return None;
+    }
     let class_name = reflection_class_reflected_class(ctx, object_expr?)?;
     match php_symbol_key(method).as_str() {
         "getstaticproperties" => {
@@ -331,6 +321,9 @@ pub(super) fn lower_reflection_class_get_constant_call(
     args: &[Expr],
     expr: &Expr,
 ) -> Option<LoweredValue> {
+    if crate::reflection_prelude::active() {
+        return None;
+    }
     if php_symbol_key(method) != "getconstant" {
         return None;
     }
@@ -418,6 +411,9 @@ pub(super) fn lower_reflection_class_member_list_call(
     args: &[Expr],
     expr: &Expr,
 ) -> Option<LoweredValue> {
+    if crate::reflection_prelude::active() {
+        return None;
+    }
     let class_name = reflection_class_reflected_class(ctx, object_expr?)?;
     let method_key = php_symbol_key(method);
     if method_key == "getconstants" {
@@ -561,6 +557,9 @@ pub(super) fn lower_reflection_function_invoke_call(
     args: &[Expr],
     expr: &Expr,
 ) -> Option<LoweredValue> {
+    if crate::reflection_prelude::active() {
+        return None;
+    }
     let method_key = php_symbol_key(method);
     let object_expr = object_expr?;
     let function_name = reflection_function_reflected_target(ctx, object_expr)?;

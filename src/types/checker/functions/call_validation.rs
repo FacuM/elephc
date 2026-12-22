@@ -943,6 +943,10 @@ impl Checker {
                 PhpType::resource_types_compatible(expected, actual)
             }
             (PhpType::Callable, PhpType::Callable) => true,
+            // `instanceof Closure` narrows a boxed value to the class by name.
+            (PhpType::Callable, PhpType::Object(class)) => {
+                class.trim_start_matches('\\').eq_ignore_ascii_case("Closure")
+            }
             // A declared `callable` keeps the value PHP passed: a Closure, a function or
             // `Class::method` string, a callable array, or an invokable object. Whether it is
             // actually callable is PHP's runtime check; literal names are still resolved where
@@ -1257,6 +1261,114 @@ impl Checker {
         )
     }
 
+    /// Returns the engine method a callee description names, spelled with the class declaring it.
+    pub(crate) fn declared_engine_method(&self, callee_desc: &str) -> Option<String> {
+        let (class, method) = crate::reflection_prelude::engine_method(callee_desc)?.split_once("::")?;
+        let key = crate::names::php_symbol_key(method);
+        let declaring = self.classes.get(class).and_then(|info| {
+            info.method_declaring_classes.get(&key).or_else(|| info.static_method_declaring_classes.get(&key))
+        });
+        Some(format!("{}::{method}", declaring.map_or(class, String::as_str)))
+    }
+
+    /// Records PHP's `ArgumentCountError` for a call to a method of the reflection prelude, and
+    /// returns whether the count is wrong.
+    ///
+    /// These methods stand for engine functions, which check their arguments when they are called.
+    fn defer_reflection_arity_error(
+        &mut self,
+        callee_desc: &str,
+        span: crate::span::Span,
+        required: usize,
+        maximum: Option<usize>,
+        given: usize,
+    ) -> bool {
+        let Some(callee) = self.declared_engine_method(callee_desc) else {
+            return false;
+        };
+        let too_few = given < required;
+        let bound = match maximum {
+            Some(maximum) if maximum == required => "exactly",
+            _ if too_few => "at least",
+            Some(maximum) if given > maximum => "at most",
+            _ => return false,
+        };
+        let expected = if too_few { required } else { maximum.unwrap_or(required) };
+        if given == expected {
+            return false;
+        }
+        let plural = if expected == 1 { "" } else { "s" };
+        self.record_engine_call_error(
+            span,
+            "ArgumentCountError",
+            format!("{callee}() expects {bound} {expected} argument{plural}, {given} given"),
+        );
+        true
+    }
+
+    /// Records what PHP does with an argument an engine method cannot take, and returns whether the
+    /// call can still run.
+    ///
+    /// Null for a scalar parameter is deprecated and converted; anything else is a `TypeError`.
+    fn defer_reflection_argument_error(
+        &mut self,
+        callee_desc: &str,
+        span: crate::span::Span,
+        position: usize,
+        param: &str,
+        expected: &PhpType,
+        actual: &PhpType,
+        arg: &Expr,
+    ) -> Option<bool> {
+        use crate::types::diagnostic_names::php_type_name;
+        let callee = self.declared_engine_method(callee_desc)?;
+        let takes_string = match expected {
+            PhpType::Union(members) => members.contains(&PhpType::Str),
+            expected => matches!(expected, PhpType::Str | PhpType::Int | PhpType::Bool | PhpType::Float),
+        };
+        let expected = php_type_name(expected);
+        if *actual == PhpType::Void && takes_string {
+            let message = format!("{callee}(): Passing null to parameter #{position} (${param}) of type {expected} is deprecated");
+            self.record_engine_call_site(arg.span, crate::types::ThrowAccessKind::EngineConversion { deprecation: Some(message) });
+            return Some(true);
+        }
+        if takes_string && matches!(actual, PhpType::Int | PhpType::Float | PhpType::Bool) {
+            self.record_engine_call_site(arg.span, crate::types::ThrowAccessKind::EngineConversion { deprecation: None });
+            return Some(true);
+        }
+        let given = match &arg.kind {
+            ExprKind::BoolLiteral(value) => value.to_string(),
+            _ => php_type_name(actual),
+        };
+        let message = format!("{callee}(): Argument #{position} (${param}) must be of type {expected}, {given} given");
+        self.record_engine_call_error(span, "TypeError", message);
+        Some(false)
+    }
+
+    /// Records an exception an engine method throws instead of running.
+    pub(crate) fn record_engine_call_error(
+        &mut self,
+        span: crate::span::Span,
+        exception: &'static str,
+        message: String,
+    ) {
+        self.record_engine_call_site(span, crate::types::ThrowAccessKind::EngineCall { exception, message });
+    }
+
+    /// Records what lowering does at a call of an engine method.
+    fn record_engine_call_site(&mut self, span: crate::span::Span, kind: crate::types::ThrowAccessKind) {
+        let scope = self.current_loop_storage_scope.clone();
+        crate::types::checker::record_throw_access_site(
+            &mut self.throw_access_sites,
+            &scope,
+            span,
+            crate::types::ThrowAccessInfo {
+                span,
+                kind,
+            },
+        );
+    }
+
     /// Shared implementation for known callable call validation.
     ///
     /// `param_binding` says which of PHP's parameter-binding rules the callee's declared
@@ -1329,6 +1441,17 @@ impl Checker {
             ));
         }
 
+        // Backtraces give every function hidden parameters, which are not part of its PHP arity.
+        let maximum = (sig.variadic.is_none() || crate::func_args::sig_collects_surplus_args(sig))
+            .then_some(regular_param_count);
+        if !has_spread
+            && self.defer_reflection_arity_error(callee_desc, span, required, maximum, effective_arg_count)
+        {
+            for arg in args {
+                self.infer_type(arg, caller_env)?;
+            }
+            return Ok(sig.return_type.clone());
+        }
         if !has_spread {
             if sig.variadic.is_some() {
                 if effective_arg_count < required {
@@ -1599,7 +1722,7 @@ impl Checker {
                                 && expected_ty.codegen_repr() == PhpType::Mixed
                                 && actual_ty.codegen_repr() == PhpType::Mixed)
                         {
-                            self.require_bound_param_arg_type(
+                            let bound = self.require_bound_param_arg_type(
                                 expected_ty,
                                 &actual_ty,
                                 arg,
@@ -1608,7 +1731,17 @@ impl Checker {
                                 None,
                                 supplied_reference,
                                 param_idx + 1,
-                            )?;
+                            );
+                            if let Err(error) = bound {
+                                let runs = self.defer_reflection_argument_error(
+                                    callee_desc, span, param_idx + 1, param_name, expected_ty, &actual_ty, arg,
+                                );
+                                match runs {
+                                    Some(true) => {}
+                                    Some(false) => return Ok(sig.return_type.clone()),
+                                    None => return Err(error),
+                                }
+                            }
                         } else if !supplied_reference
                             && *expected_ty == PhpType::DeclaredCallable
                             && sig.declared_params.get(param_idx).copied().unwrap_or(false)

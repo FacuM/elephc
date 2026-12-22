@@ -706,9 +706,41 @@ fn scan_class_const(constant: &ClassConst, usage: &mut Usage) {
 fn scan_program(program: &[Stmt], usage: &mut Usage) {
     let imports = usage.callable_imports.clone();
     for stmt in program {
-        scan_stmt(stmt, usage);
+        if is_reflection_prelude_declaration(stmt) {
+            scan_reflection_prelude_stmt(stmt, usage);
+        } else {
+            scan_stmt(stmt, usage);
+        }
     }
     usage.callable_imports = imports;
+}
+
+/// Returns whether `stmt` declares a reflector or a helper of the reflection prelude.
+fn is_reflection_prelude_declaration(stmt: &Stmt) -> bool {
+    if !crate::reflection_prelude::active() || crate::reflection_prelude::is_program_source(stmt) {
+        return false;
+    }
+    match &stmt.kind {
+        StmtKind::ClassDecl { name, .. } => name.starts_with("Reflection"),
+        StmtKind::FunctionDecl { name, .. } => name.starts_with("__elephc_refl_"),
+        _ => false,
+    }
+}
+
+/// Scans one reflection prelude declaration without the widening its dynamic code would cause.
+///
+/// A reflector only constructs, calls or probes names the reflection metadata holds, and those
+/// are the names the program itself declares or spells, which its own statements record.
+fn scan_reflection_prelude_stmt(stmt: &Stmt, usage: &mut Usage) {
+    let dynamic_function_call = usage.dynamic_function_call;
+    let constructs_dynamic_class = usage.constructs_dynamic_class;
+    let introspects = usage.introspects;
+    let ffi_introspects = usage.ffi_introspects;
+    scan_stmt(stmt, usage);
+    usage.dynamic_function_call = dynamic_function_call;
+    usage.constructs_dynamic_class = constructs_dynamic_class;
+    usage.introspects = introspects;
+    usage.ffi_introspects = ffi_introspects;
 }
 
 /// Scans every expression-bearing position of one statement.

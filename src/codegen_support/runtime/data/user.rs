@@ -4492,6 +4492,13 @@ fn is_reflection_backing_slot(class_info: &ClassInfo, class_name: &str, prop_nam
     if is_uri_opaque_handle(class_name, prop_name) {
         return true;
     }
+    let owner = class_info.property_declaring_classes.get(prop_name).map_or(class_name, String::as_str);
+    if prop_name.starts_with("__")
+        && owner.starts_with("Reflection")
+        && class_property_is_hidden(owner, prop_name)
+    {
+        return true;
+    }
     if !prop_name.starts_with("__")
         || !matches!(
             class_info.property_visibilities.get(prop_name),

@@ -520,6 +520,8 @@ fn parse_optional_property_type(
             | Some(Token::False)
             | Some(Token::True)
             | Some(Token::Null)
+            | Some(Token::Self_)
+            | Some(Token::Parent)
     ) || crate::syntax::parser::relative_name_starts_at(tokens, *pos)
         // A `(` only starts a property type as a DNF intersection group such as `(A&B)|D`.
         // Other parenthesized forms stay on the ordinary class-body error path, which keeps

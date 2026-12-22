@@ -36,7 +36,7 @@ echo ":" . (new ReflectionClass(ReflectValueAccessTarget::class))->getProperty("
 (new ReflectionClass(ReflectValueAccessTarget::class))->getProperty("count")->setValue($target, 11);
 echo ":" . $target->count;
 echo ":" . (new ReflectionProperty(ReflectValueAccessTarget::class, "count"))->getValue(object: $target);
-(new ReflectionClass(ReflectValueAccessTarget::class))->getProperty("count")->setValue(value: 13, object: $target);
+(new ReflectionClass(ReflectValueAccessTarget::class))->getProperty("count")->setValue($target, 13);
 echo ":" . $target->count;
 "#,
     );
@@ -62,7 +62,7 @@ echo ":" . (new ReflectionProperty(ReflectStaticValueAccessTarget::class, "count
 echo ":" . (new ReflectionClass(ReflectStaticValueAccessTarget::class))->getProperty("label")->getValue(null);
 (new ReflectionClass(ReflectStaticValueAccessTarget::class))->getProperty("label")->setValue(null, "new");
 echo ":" . ReflectStaticValueAccessTarget::$label;
-(new ReflectionClass(ReflectStaticValueAccessTarget::class))->getProperty("count")->setValue(object: null, value: 23);
+(new ReflectionClass(ReflectStaticValueAccessTarget::class))->getProperty("count")->setValue(null, 23);
 echo ":" . ReflectStaticValueAccessTarget::$count;
 "#,
     );
@@ -149,7 +149,7 @@ echo ":" . ReflectHiddenStaticValueAccessTarget::count();
 
 $label = (new ReflectionClass(ReflectHiddenStaticValueAccessTarget::class))->getProperty("label");
 echo ":" . $label->getValue(null);
-$label->setValue(object: null, value: "new");
+$label->setValue(null, "new");
 echo ":" . ReflectHiddenStaticValueAccessTarget::label();
 "#,
     );

@@ -1,0 +1,105 @@
+---
+title: "Reflection"
+description: "The Reflection API over compiled code: classes, members, functions, closures, types, attributes, constants, references, generators and fibers."
+sidebar:
+  order: 11
+---
+
+The `Reflection*` classes work in compiled programs as they do in PHP. A reflector can be built
+from any string or object, whether or not the compiler can see its value:
+
+```php
+<?php
+class Mailer {
+    public function __construct(private string $from = "noreply@example.com") {}
+    public function send(string $to, int $retries = 3): bool { return true; }
+}
+
+$name = $argv[1] ?? 'Mailer';
+$class = new ReflectionClass($name);
+
+foreach ($class->getMethods() as $method) {
+    echo $method->class, '::', $method->name, "\n";
+    foreach ($method->getParameters() as $parameter) {
+        echo '  ', $parameter, "\n";
+    }
+}
+```
+
+A name that does not exist raises PHP's catchable `ReflectionException`.
+
+## How it works
+
+A program that uses Reflection carries a description of its classes, functions, constants and
+builtin declarations. Each reflector reads its record when it is created, so a program that does not
+use Reflection pays nothing for it. Bodies are not interpreted: `invoke()`, `newInstance()`,
+`getValue()` and `setValue()` reach the compiled methods and the live storage of the object.
+
+Defaults, constant values and attribute arguments are evaluated when the reflector is asked for
+them, in the scope of the declaration. An expression that cannot be evaluated raises its error at
+that point, and only for the value that was read.
+
+## Classes
+
+| Class | Reflects |
+|---|---|
+| `ReflectionClass`, `ReflectionObject`, `ReflectionEnum` | Classes, interfaces, traits, enums and objects |
+| `ReflectionClassConstant`, `ReflectionEnumUnitCase`, `ReflectionEnumBackedCase` | Class constants and enum cases |
+| `ReflectionProperty` | Declared, promoted, hooked, static and dynamic properties |
+| `ReflectionFunction`, `ReflectionMethod`, `ReflectionParameter` | Functions, closures, methods and their parameters |
+| `ReflectionNamedType`, `ReflectionUnionType`, `ReflectionIntersectionType` | Type declarations |
+| `ReflectionAttribute` | Attributes |
+| `ReflectionConstant` | Global constants (PHP 8.4) |
+| `ReflectionReference` | Reference identity inside arrays |
+| `ReflectionGenerator`, `ReflectionFiber` | A suspended generator or fiber |
+| `ReflectionExtension`, `ReflectionZendExtension` | Extensions |
+
+Methods, constants and signatures follow the PHP version selected with `--php-version`.
+
+## Attributes
+
+`getAttributes(?string $name = null, int $flags = 0)` filters as PHP does: by exact class name, or
+with subclasses and implemented interfaces when `$flags` is `ReflectionAttribute::IS_INSTANCEOF`.
+
+```php
+<?php
+interface Rule {}
+
+#[Attribute(Attribute::TARGET_PROPERTY)]
+class Length implements Rule {
+    public function __construct(public int $max) {}
+}
+
+class User {
+    #[Length(max: 40)]
+    public string $name = '';
+}
+
+$property = new ReflectionProperty(User::class, 'name');
+foreach ($property->getAttributes(Rule::class, ReflectionAttribute::IS_INSTANCEOF) as $attribute) {
+    echo $attribute->getName(), ' ', $attribute->newInstance()->max, "\n"; // Length 40
+}
+```
+
+`getArguments()` evaluates the arguments without creating the attribute. `newInstance()` checks that
+the class exists, is an attribute, accepts the target and is not repeated without
+`Attribute::IS_REPEATABLE`, then runs its constructor.
+
+## Subclassing
+
+User classes may extend the reflectors. They are ordinary classes: their constructor decides what it
+passes to `parent::__construct()`, and may do so at any point. A method called on a reflector whose
+parent constructor never ran raises
+`Error: Internal error: Failed to retrieve the reflection object`.
+
+## Limitations
+
+- **Lazy objects** are not supported. `newLazyGhost()`, `newLazyProxy()`, `resetAsLazyGhost()` and
+  `resetAsLazyProxy()` raise an `Error`; `isUninitializedLazyObject()` returns `false`.
+- **Programs that call `eval()`** use an earlier implementation, because the interpreter reads
+  reflection objects through their own slots. Its constructors need names known at compile time, and
+  its dumps leave out the `@@ file start - end` line.
+- `getFileName()` and the dumps report the path of the source file at compile time. The file does not
+  need to exist where the program runs.
+- An undefined class or variable that the compiler can see is reported at compile time, where PHP
+  raises an error only when the statement runs.

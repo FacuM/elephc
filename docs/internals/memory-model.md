@@ -1917,7 +1917,7 @@ Unlike arrays, objects are not resizable. The number of properties is fixed by t
 ## Generator coroutine layout
 
 `Generator` objects are heap-allocated object-kind blocks that reuse the
-248-byte Fiber payload. The first word is the built-in Generator class id, so
+256-byte Fiber payload. The first word is the built-in Generator class id, so
 ordinary `instanceof Generator` and `Iterator` checks still work. Offsets
 `8..176` retain the Fiber state, native stack ownership, saved stack pointer,
 callable/wrapper, caller, transfer and exception state, and seven boxed
@@ -1931,9 +1931,10 @@ Offset  Size  Field
 200      8    return_value boxed Mixed pointer
 208      8    auto_key_counter
 216      8    delegated_iter pointer used by `yield from`
-224      8    unused reserved word
+224      8    forced-close marker
 232      8    saved magic-setter guard head
 240      8    saved deep-release GC suppression
+248      8    line of the last switch away, for ReflectionGenerator and ReflectionFiber
 ```
 
 The constructor boxes the generator's parameters and closure captures into the

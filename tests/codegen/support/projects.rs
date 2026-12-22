@@ -403,6 +403,13 @@ pub(crate) fn compile_expect_type_error(source: &str) -> String {
     let resolved = elephc::locale_prelude::inject_if_used(resolved, locale_used, target().platform);
     let resolved = elephc::tokenizer_prelude::inject_if_used_with_web(resolved, false, 8_388_608, false, &mut prelude_inventory);
     let resolved = elephc::pcre_prelude::inject_if_used(resolved, false, &mut prelude_inventory);
+    let resolved = elephc::reflection_prelude::inject_if_used(resolved, false, &mut prelude_inventory);
+    let resolved = elephc::version_prelude::inject_if_used(
+        resolved,
+        elephc::php_version::PhpVersion::default(),
+        &elephc::version_prelude::AutoloadedFunctions::default(),
+        &mut prelude_inventory,
+    );
     let resolved = elephc::testing_prelude::inject_if_used(resolved, false, &mut prelude_inventory);
     let resolved = elephc::tidy_prelude::inject_if_used(
         resolved,
@@ -504,6 +511,13 @@ pub(crate) fn compile_and_run_files_expect_failure(
         &mut prelude_inventory,
     );
     let resolved = elephc::random_prelude::inject_if_used(resolved, false, &mut prelude_inventory);
+    let resolved = elephc::reflection_prelude::inject_if_used(resolved, false, &mut prelude_inventory);
+    let resolved = elephc::version_prelude::inject_if_used(
+        resolved,
+        elephc::php_version::PhpVersion::default(),
+        &elephc::version_prelude::AutoloadedFunctions::default(),
+        &mut prelude_inventory,
+    );
     let resolved = elephc::name_resolver::resolve(resolved).expect("name resolve failed");
     // Mirrors `pipeline::compile`: desugar `func_num_args`/`func_get_args`/`func_get_arg`
     // into a hidden variadic parameter plus plain PHP before the optimizer and the checker.
@@ -607,6 +621,13 @@ fn compile_and_run_files_with_defines_per_argv(
         &mut prelude_inventory,
     );
     let resolved = elephc::random_prelude::inject_if_used(resolved, false, &mut prelude_inventory);
+    let resolved = elephc::reflection_prelude::inject_if_used(resolved, false, &mut prelude_inventory);
+    let resolved = elephc::version_prelude::inject_if_used(
+        resolved,
+        elephc::php_version::PhpVersion::default(),
+        &elephc::version_prelude::AutoloadedFunctions::default(),
+        &mut prelude_inventory,
+    );
     let resolved = elephc::name_resolver::resolve(resolved).expect("name resolve failed");
     let resolved =
         elephc::autoload::run(resolved, base_dir, &autoload_registry).expect("autoload failed");

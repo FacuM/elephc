@@ -35,6 +35,7 @@ use std::collections::HashSet;
 mod constants;
 mod dynamic_callable_factory;
 mod array_merge_values;
+mod bodyless_callables;
 use array_merge_values::lower_array_value_for_merge;
 mod nullsafe_chain;
 mod ref_place_args;
@@ -170,6 +171,7 @@ mod reflection_property_calls;
 mod reflection_filters;
 mod reflection_constructors;
 mod reflection_static_properties;
+mod reflection_slots;
 mod reflection_current_statics;
 mod class_introspection;
 mod class_introspection_mixed;
@@ -227,7 +229,7 @@ use array_builtin_args::*;
 use weak_string_unions::*;
 use builtin_special_args::*;
 use call_arg_coercion::*;
-pub(crate) use call_arg_coercion::coerce_scalar_arg_to_param_storage;
+pub(crate) use call_arg_coercion::{coerce_scalar_arg_to_param_storage, unbox_callable_param_storage};
 pub(crate) use constants::{
     constant_deprecations_suppressed, emit_constant_deprecation,
     emit_constant_deprecation_with_line, emit_mt_rand_php_deprecation,
@@ -265,6 +267,8 @@ use reflection_property_calls::*;
 use reflection_filters::*;
 use reflection_constructors::*;
 use reflection_static_properties::*;
+use reflection_slots::allocate_without_constructor;
+pub(super) use reflection_slots::{lower_allocation_without_constructor, lower_array_reference_id, lower_reflection_reader, lower_reflection_slot};
 use class_introspection::*;
 use core_introspection::*;
 use reflection_new_instance::*;

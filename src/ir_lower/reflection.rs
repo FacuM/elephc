@@ -566,8 +566,9 @@ mod catalog_tests {
     use super::BUILTIN_REFLECTION_CLASS_NAMES;
 
     /// Pins this lowering list to the shared class catalog: it is exactly the `ext/reflection`
-    /// CLASSES minus `ReflectionException`, which is a throwable with no synthetic methods to
-    /// lower (the checker injects it with the other builtin throwables). The module's enum
+    /// CLASSES the checker injects minus `ReflectionException`, which is a throwable with no
+    /// synthetic methods to lower (the checker injects it with the other builtin throwables). The
+    /// classes only the reflection prelude declares have ordinary bodies. The module's enum
     /// (`PropertyHookType`) is injected by `builtin_enums` and has no methods either.
     #[test]
     fn reflection_class_list_matches_the_catalog() {
@@ -576,6 +577,7 @@ mod catalog_tests {
             .filter(|class| {
                 class.module == elephc_builtin_contract::PhpModule::Reflection
                     && class.kind == elephc_builtin_contract::ClassKind::Class
+                    && class.aot == elephc_builtin_contract::ClassRoute::CheckerInjected
                     && class.name != "ReflectionException"
             })
             .map(|class| class.name)

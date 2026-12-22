@@ -861,7 +861,8 @@ fn property_result_type(
         // An interface has no properties, so a read the checker accepted on one went through a
         // narrowing (`if ($answer instanceof Shape)`). Codegen dispatches it on the runtime
         // class, which hands back a boxed result, as for an untyped receiver.
-        if ctx.interfaces.contains_key(normalized) {
+        // A bare `object` names no class at all.
+        if normalized.is_empty() || ctx.interfaces.contains_key(normalized) {
             return PhpType::Mixed;
         }
         return fallback_expr_type(expr);

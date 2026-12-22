@@ -1,0 +1,563 @@
+//! Purpose:
+//! Builds what the reflection prelude reads at run time: one serialized string of declaration
+//! records, and ordinary functions that evaluate constant expressions or reach members from
+//! inside their declaring class.
+//!
+//! Called from:
+//! - `crate::ir_lower::program::lower()`, once every source body has been lowered.
+//!
+//! Key details:
+//! - The prelude declares placeholder functions named with [`PREFIX`]; their bodies are skipped
+//!   by declaration lowering and written here, when the checker's class layouts are final.
+//! - Accessors are lowered with the declaring class as lexical scope, so visibility, private
+//!   shadowing, hooks, readonly rules and coercions come from the normal lowering pipeline and
+//!   need no target-specific code.
+//! - A record lists only what its class declares; the prelude walks parents and interfaces.
+
+mod callables;
+mod classes;
+mod closures;
+mod constants;
+mod evaluation;
+mod internals;
+mod members;
+mod php_value;
+mod primitives;
+mod types;
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+use crate::ir::Module;
+use crate::names::{php_symbol_key, Name};
+use crate::reflection_prelude::{is_program_source, user_usage, PLACEHOLDER_PREFIX as PREFIX};
+use crate::parser::ast::{AttributeGroup, Expr, ExprKind, Program, Stmt, StmtKind, TypeExpr};
+use crate::span::Span;
+use crate::types::{CheckResult, FunctionSig, PhpType};
+
+use members::{float_result, widens_to_float};
+use php_value::{Record, Value};
+pub(crate) use internals::{REFLECTION_CLASSES, STANDARD_CLASSES};
+pub(in crate::ir_lower) use closures::{record_closure, reset_closures};
+pub(in crate::ir_lower) use primitives::lower_primitive;
+
+/// A constant expression evaluated on demand, with the class scope it was written in.
+struct Evaluated {
+    scope: Option<String>,
+    expr: Expr,
+    /// Whether the getter that reads it reports the deprecated constants it names itself.
+    quiet: bool,
+    /// The line deprecated reads report, instead of the line that called the getter.
+    at: Option<Span>,
+    /// Whether an integer result becomes a float, as the declared type makes the engine do.
+    float: bool,
+}
+
+/// Bodies one class contributes to the scoped accessors, keyed by member index.
+#[derive(Default)]
+struct ClassAccessors {
+    get: Vec<(i64, Vec<Stmt>)>,
+    set: Vec<(i64, Vec<Stmt>)>,
+    initialized: Vec<(i64, Vec<Stmt>)>,
+    callable: Vec<(i64, Vec<Stmt>)>,
+}
+
+/// Accumulates records and accessor bodies while declarations are visited.
+struct Builder<'a> {
+    module: &'a Module,
+    check: &'a CheckResult,
+    /// Folded names of the class-likes the program can reflect, or `None` for all of them.
+    reachable: Option<HashSet<String>>,
+    /// Source declarations by folded name; compiler-injected class-likes are absent.
+    declarations: HashMap<String, &'a Stmt>,
+    /// Public names of the functions declared under a hidden one, by folded public key.
+    variants: HashMap<String, String>,
+    files: Vec<String>,
+    values: Vec<Evaluated>,
+    accessors: Vec<(i64, String, ClassAccessors)>,
+}
+
+impl Builder<'_> {
+    /// Registers an expression and returns the id the prelude evaluates it with.
+    fn value(&mut self, scope: Option<&str>, expr: &Expr) -> Value {
+        self.evaluated(scope, expr, false)
+    }
+
+    /// Registers a class constant or property default, whose deprecated reads its getter reports.
+    fn quiet_value(&mut self, scope: Option<&str>, expr: &Expr) -> Value {
+        self.evaluated(scope, expr, true)
+    }
+
+    /// Registers the value of a member of type `ty`, which widens an integer to a float.
+    fn typed_value(&mut self, scope: &str, expr: &Expr, ty: Option<&TypeExpr>) -> Value {
+        let id = self.quiet_value(Some(scope), expr);
+        if let Some(value) = self.values.last_mut() {
+            value.float = ty.is_some_and(widens_to_float) && !matches!(expr.kind,
+                ExprKind::FloatLiteral(_) | ExprKind::StringLiteral(_) | ExprKind::Null | ExprKind::BoolLiteral(_));
+        }
+        id
+    }
+
+    /// Registers one evaluator.
+    fn evaluated(&mut self, scope: Option<&str>, expr: &Expr, quiet: bool) -> Value {
+        let expr = evaluation::exact(expr, scope, self.module);
+        self.values.push(Evaluated { scope: scope.map(str::to_string), expr, quiet, at: None, float: false });
+        Value::Int(self.values.len() as i64 - 1)
+    }
+
+    /// Returns the file index and line range of a physical declaration.
+    fn location(&mut self, record: &mut Record, span: Span) {
+        if span.line == 0 || span.line >= crate::span::SYNTHETIC_LINE_BASE {
+            return;
+        }
+        let Some(path) = self.module.source_paths.get(&span.source_id()) else { return };
+        let index = self.files.iter().position(|file| file == path).unwrap_or_else(|| {
+            self.files.push(path.clone());
+            self.files.len() - 1
+        });
+        record.set("file", Value::Int(index as i64));
+        record.set("from", Value::Int(i64::from(span.line)));
+        record.set("to", Value::Int(i64::from(span.end_line.max(span.line))));
+    }
+
+    /// Stores the doc comment written before `span`, if there is one.
+    fn doc(&self, record: &mut Record, span: Span) {
+        record.set("doc", Value::opt_str(crate::docblock::raw_doc_comment(span)));
+    }
+
+    /// Encodes attributes as `[name, arguments id, argument texts, newInstance() arguments id]`
+    /// in source order, without the trailing parts an attribute does not need.
+    fn attributes(&mut self, scope: Option<&str>, groups: &[AttributeGroup]) -> Value {
+        let mut out = Vec::new();
+        for attribute in groups.iter().flat_map(|group| &group.attributes) {
+            if is_type_override(attribute) {
+                continue;
+            }
+            let mut item = vec![Value::name(attribute.name.as_canonical().trim_start_matches('\\'))];
+            if !attribute.args.is_empty() {
+                let moved = evaluation::reporting_at_caller(&attribute.args);
+                let arguments = argument_array(moved.as_deref().unwrap_or(&attribute.args), attribute.span);
+                item.push(self.value(scope, &arguments));
+                item.push(self.argument_texts(scope, &attribute.args).unwrap_or(Value::Null));
+                if moved.is_some() {
+                    // `newInstance()` reports them where the attribute is written.
+                    item.push(self.value(scope, &arguments));
+                    if let Some(value) = self.values.last_mut() {
+                        value.at = Some(attribute.span);
+                    }
+                }
+            }
+            out.push(Value::List(item));
+        }
+        Value::List(out)
+    }
+}
+
+impl Builder<'_> {
+    /// Returns the source text of attribute arguments that are not all plain literals.
+    ///
+    /// A dump prints them without evaluating them, so an undefined name does not fail.
+    fn argument_texts(&self, scope: Option<&str>, args: &[Expr]) -> Option<Value> {
+        let info = scope.and_then(|scope| self.module.class_infos.get(scope));
+        let mut texts = Vec::new();
+        let mut plain = true;
+        for arg in args {
+            let (name, value) = match &arg.kind {
+                ExprKind::NamedArg { name, value } => (format!("{name} = "), &**value),
+                ExprKind::Spread(_) => return None,
+                _ => (String::new(), arg),
+            };
+            let text = crate::codegen::reflection_default_text(scope, info, value);
+            plain &= text.is_none();
+            texts.push(match text {
+                Some(text) => Value::str(format!("{name}{text}")),
+                None => Value::List(vec![Value::str(name), self.literal(value)?]),
+            });
+        }
+        (!plain).then_some(Value::List(texts))
+    }
+
+    /// Returns a plain literal as a value the dump formats, or `None` for any other expression.
+    fn literal(&self, expr: &Expr) -> Option<Value> {
+        Some(match &expr.kind {
+            ExprKind::IntLiteral(value) => Value::Int(*value),
+            ExprKind::BoolLiteral(value) => Value::Bool(*value),
+            ExprKind::StringLiteral(value) => Value::str(value.as_str()),
+            _ => return None,
+        })
+    }
+}
+
+/// Returns whether an attribute is the prelude's own note about a parameter's reported type.
+fn is_type_override(attribute: &crate::parser::ast::Attribute) -> bool {
+    attribute.name.as_canonical().trim_start_matches('\\') == "__ElephcType"
+}
+
+/// Builds the array `ReflectionAttribute::getArguments()` returns for written arguments.
+fn argument_array(args: &[Expr], span: Span) -> Expr {
+    use crate::parser::ast::ArrayEntry;
+    let entries = args
+        .iter()
+        .map(|arg| match &arg.kind {
+            ExprKind::NamedArg { name, value } => ArrayEntry::Keyed(
+                Expr::new(ExprKind::StringLiteral(name.clone()), arg.span),
+                (**value).clone(),
+            ),
+            ExprKind::Spread(value) => ArrayEntry::Spread((**value).clone()),
+            _ => ArrayEntry::Value(arg.clone()),
+        })
+        .collect::<Vec<_>>();
+    if entries.iter().all(|entry| matches!(entry, ArrayEntry::Value(_))) {
+        return Expr::new(ExprKind::ArrayLiteral(args.to_vec()), span);
+    }
+    Expr::new(ExprKind::ArrayLiteralMixed(entries), span)
+}
+
+/// Indexes every class-like and function declaration of the lowered program by folded name.
+fn index_declarations<'a>(program: &'a [Stmt], out: &mut HashMap<String, &'a Stmt>) {
+    for stmt in program {
+        match &stmt.kind {
+            StmtKind::ClassDecl { name, .. }
+            | StmtKind::InterfaceDecl { name, .. }
+            | StmtKind::TraitDecl { name, .. }
+            | StmtKind::EnumDecl { name, .. } => {
+                out.entry(php_symbol_key(name.trim_start_matches('\\'))).or_insert(stmt);
+            }
+            StmtKind::FunctionDecl { name, .. } => {
+                out.entry(format!("{}()", php_symbol_key(name.trim_start_matches('\\')))).or_insert(stmt);
+            }
+            StmtKind::NamespaceBlock { body, .. }
+            | StmtKind::Synthetic(body)
+            | StmtKind::IncludeOnceGuard { body, .. } => index_declarations(body, out),
+            StmtKind::If { then_body, elseif_clauses, else_body, .. } => {
+                index_declarations(then_body, out);
+                for (_, body) in elseif_clauses {
+                    index_declarations(body, out);
+                }
+                if let Some(body) = else_body {
+                    index_declarations(body, out);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Indexes the functions of included files under their public name.
+///
+/// The resolver declares each under a hidden name per inclusion; returns the public spellings.
+fn index_variants(program: &[Stmt], out: &mut HashMap<String, &Stmt>) -> HashMap<String, String> {
+    let key = |name: &str| format!("{}()", php_symbol_key(name.trim_start_matches('\\')));
+    let mut names = HashMap::new();
+    for stmt in program {
+        let StmtKind::FunctionVariantGroup { name, variants } = &stmt.kind else { continue };
+        let declared: Vec<_> = variants.iter().filter_map(|variant| out.remove(&key(variant))).collect();
+        if let Some(stmt) = declared.first() {
+            out.insert(key(name), stmt);
+            names.insert(key(name), name.trim_start_matches('\\').to_string());
+        }
+    }
+    names
+}
+
+/// Writes the placeholder bodies the program's reflectors call, or nothing when none survived.
+pub(super) fn lower_placeholders(
+    program: &Program,
+    module: &mut Module,
+    check: &CheckResult,
+    constants: &HashMap<String, (ExprKind, PhpType)>,
+    fibers: &HashMap<String, FunctionSig>,
+) {
+    if !crate::reflection_prelude::active() {
+        return;
+    }
+    let mut declarations = HashMap::new();
+    index_declarations(program, &mut declarations);
+    let variants = index_variants(program, &mut declarations);
+    let wanted: BTreeSet<String> = declarations
+        .keys()
+        .filter_map(|key| key.strip_suffix("()"))
+        .filter(|name| name.starts_with(PREFIX))
+        .map(str::to_string)
+        .collect();
+    if wanted.is_empty() {
+        return;
+    }
+    let mut builder = Builder {
+        module,
+        check,
+        reachable: None,
+        declarations,
+        variants,
+        files: Vec::new(),
+        values: Vec::new(),
+        accessors: Vec::new(),
+    };
+    let blob = builder.build(program);
+    let Builder { values, accessors, .. } = builder;
+    let mut emitter = Emitter {
+        module,
+        check,
+        constants,
+        fibers,
+        functions: check.functions.clone(),
+        wanted,
+    };
+    emitter.blob(blob);
+    emitter.values(values);
+    emitter.accessors(accessors);
+}
+
+impl Builder<'_> {
+    /// Renders every record behind a `\n#key\n` marker the prelude searches for.
+    fn build(&mut self, program: &[Stmt]) -> String {
+        let usage = user_usage(program);
+        self.reachable = self.reachable_classes(program, &usage);
+        let mut out = String::new();
+        let mut records = self.class_records();
+        records.extend(self.function_records(&usage));
+        records.extend(self.closure_records());
+        records.extend(self.internal_records(&usage));
+        records.extend(self.global_constant_records(program, &usage));
+        for (key, record) in records {
+            append_record(&mut out, &key, &record);
+        }
+        let files = Value::List(self.files.iter().map(Value::str).collect());
+        append_record(&mut out, "files", &files);
+        append_record(&mut out, "entry", &Value::opt_str(self.module.source_path.clone()));
+        out.push_str("\n#");
+        out
+    }
+}
+
+/// Appends one keyed record.
+fn append_record(out: &mut String, key: &str, record: &Value) {
+    out.push_str("\n#");
+    out.push_str(&php_value::literal_name(key));
+    out.push('\n');
+    record.write(out);
+}
+
+/// Lowers the generated functions into the module.
+struct Emitter<'a> {
+    module: &'a mut Module,
+    check: &'a CheckResult,
+    constants: &'a HashMap<String, (ExprKind, PhpType)>,
+    fibers: &'a HashMap<String, FunctionSig>,
+    functions: HashMap<String, FunctionSig>,
+    wanted: BTreeSet<String>,
+}
+
+impl Emitter<'_> {
+    /// Lowers one function and makes it callable from the bodies lowered after it.
+    fn function(&mut self, name: &str, params: &[(&str, PhpType)], returns: PhpType, scope: Option<&str>, body: Vec<Stmt>) {
+        let params: Vec<_> = params.iter().map(|(name, ty)| (name.to_string(), ty.clone())).collect();
+        let signature = super::function::lower_scoped_synthetic_function(
+            name, &params, returns, scope, &body, self.module, self.check, &self.functions,
+            self.constants, self.fibers,
+        );
+        self.functions.insert(name.to_string(), signature);
+    }
+
+    /// Returns whether the prelude kept the placeholder `suffix`.
+    fn wants(&self, suffix: &str) -> bool {
+        self.wanted.contains(&format!("{PREFIX}{suffix}"))
+    }
+
+    /// Writes the function that returns the record text.
+    fn blob(&mut self, blob: String) {
+        if self.wants("blob") {
+            let body = vec![return_stmt(Expr::new(ExprKind::StringLiteral(blob), Span::dummy()))];
+            self.function(&format!("{PREFIX}blob"), &[], PhpType::Str, None, body);
+        }
+    }
+
+    /// Writes one evaluator per class scope and the dispatcher that selects it by id.
+    fn values(&mut self, values: Vec<Evaluated>) {
+        if !self.wants("value") {
+            return;
+        }
+        let mut scopes: Vec<(Option<String>, Vec<(i64, Vec<Stmt>)>)> = Vec::new();
+        for (id, mut value) in values.into_iter().enumerate() {
+            let float = value.float;
+            if self.reads_deprecated(&value) {
+                let name = format!("{PREFIX}value_once_{id}");
+                self.reporting_value(&name, value);
+                value = Evaluated { scope: None, expr: call(&name, Vec::new()), quiet: true, at: None, float };
+            }
+            let position = scopes.iter().position(|(scope, _)| *scope == value.scope).unwrap_or_else(|| {
+                scopes.push((value.scope.clone(), Vec::new()));
+                scopes.len() - 1
+            });
+            let body = if float { float_result(value.expr) } else { vec![return_stmt(value.expr)] };
+            scopes[position].1.push((id as i64, body));
+        }
+        let mut dispatch = Vec::new();
+        for (index, (scope, cases)) in scopes.into_iter().enumerate() {
+            let name = format!("{PREFIX}value_{index}");
+            let ids: Vec<Expr> = cases.iter().map(|(id, _)| int(*id)).collect();
+            let body = switch("i", cases);
+            self.function(&name, &[("i", PhpType::Int)], PhpType::Mixed, scope.as_deref(), body);
+            dispatch.push((ids, vec![return_stmt(call(&name, vec![variable("i")]))]));
+        }
+        let body = switch_groups("i", dispatch);
+        self.function(&format!("{PREFIX}value"), &[("i", PhpType::Int)], PhpType::Mixed, None, body);
+    }
+
+    /// Returns whether evaluating a value reads a deprecated constant.
+    fn reads_deprecated(&self, value: &Evaluated) -> bool {
+        let tables = super::initializer_reads::ConstantTables {
+            classes: &self.module.class_infos,
+            interfaces: &self.module.interface_infos,
+        };
+        super::initializer_reads::default_reaches_deprecated_read(&tables, value.scope.as_deref(), &value.expr)
+    }
+
+    /// Writes the evaluator of one value that reads a deprecated constant.
+    ///
+    /// The engine evaluates it inside an internal method, so it reports the line that called it.
+    fn reporting_value(&mut self, name: &str, value: Evaluated) {
+        use super::initializer_evaluation::{with_frame, InitializerFrame, LineSource};
+        let base = value.at.map_or(LineSource::Caller, LineSource::Static);
+        let frame = InitializerFrame::top_unfolded(value.scope.is_some(), base, &value.expr, None);
+        let body = vec![return_stmt(value.expr)];
+        let scope = value.scope;
+        let write = |emitter: &mut Self| emitter.function(name, &[], PhpType::Mixed, scope.as_deref(), body);
+        if value.quiet {
+            super::expr::with_constant_deprecations_suppressed(|| write(self));
+        } else {
+            with_frame(frame, || write(self));
+        }
+    }
+
+    /// Writes the property and method accessors of every class, one dispatcher per operation.
+    fn accessors(&mut self, classes: Vec<(i64, String, ClassAccessors)>) {
+        let mut get = Vec::new();
+        let mut set = Vec::new();
+        let mut initialized = Vec::new();
+        let mut callable = Vec::new();
+        for (id, class, bodies) in classes {
+            get.push((id, class.clone(), bodies.get));
+            set.push((id, class.clone(), bodies.set));
+            initialized.push((id, class.clone(), bodies.initialized));
+            callable.push((id, class, bodies.callable));
+        }
+        self.accessor("get", PhpType::Mixed, false, get);
+        self.accessor("set", PhpType::Mixed, true, set);
+        self.accessor("initialized", PhpType::Mixed, false, initialized);
+        self.accessor("callable", PhpType::Mixed, false, callable);
+    }
+
+    /// Writes one operation: a scoped function per class, then the dispatcher over class ids.
+    ///
+    /// Static members take no receiver, so each class gets a second function without `$this`
+    /// when the caller passes null.
+    fn accessor(
+        &mut self,
+        operation: &str,
+        returns: PhpType,
+        has_value: bool,
+        classes: Vec<(i64, String, Vec<(i64, Vec<Stmt>)>)>,
+    ) {
+        if !self.wants(operation) {
+            return;
+        }
+        let mut dispatch = Vec::new();
+        for (id, class, cases) in classes {
+            let (instance, fixed): (Vec<_>, Vec<_>) = cases.into_iter().partition(|(_, body)| uses_this(body));
+            let mut arms = Vec::new();
+            for (cases, receiver) in [(fixed, false), (instance, true)] {
+                if cases.is_empty() {
+                    continue;
+                }
+                let name = format!("{PREFIX}{operation}_{id}{}", if receiver { "_o" } else { "" });
+                let mut params = vec![("i", PhpType::Int)];
+                let mut args = vec![variable("i")];
+                if receiver {
+                    params.insert(0, ("this", PhpType::Object(class.clone())));
+                    args.insert(0, variable("o"));
+                }
+                if has_value {
+                    params.push(("v", PhpType::Mixed));
+                    args.push(variable("v"));
+                }
+                let ids: Vec<Expr> = cases.iter().map(|(id, _)| int(*id)).collect();
+                self.function(&name, &params, returns.clone(), Some(&class), switch("i", cases));
+                arms.push((ids, vec![return_stmt(call(&name, args))]));
+            }
+            if !arms.is_empty() {
+                dispatch.push((vec![int(id)], switch_groups("i", arms)));
+            }
+        }
+        let mut params = vec![("c", PhpType::Int), ("i", PhpType::Int), ("o", PhpType::Mixed)];
+        if has_value {
+            params.push(("v", PhpType::Mixed));
+        }
+        let body = switch_groups("c", dispatch);
+        self.function(&format!("{PREFIX}{operation}"), &params, returns, None, body);
+    }
+}
+
+/// Returns whether a generated body names `$this`.
+fn uses_this(body: &[Stmt]) -> bool {
+    body.iter().any(|stmt| match &stmt.kind {
+        StmtKind::Return(Some(expr)) => names_this(expr),
+        StmtKind::PropertyAssign { object, .. } => names_this(object),
+        _ => false,
+    })
+}
+
+/// Returns whether a generated expression reads `$this`.
+fn names_this(expr: &Expr) -> bool {
+    use crate::parser::ast::CallableTarget;
+    match &expr.kind {
+        ExprKind::This => true,
+        ExprKind::Variable(name) => name == "this",
+        ExprKind::PropertyAccess { object, .. } => names_this(object),
+        ExprKind::FunctionCall { args, .. } => args.iter().any(names_this),
+        ExprKind::FirstClassCallable(CallableTarget::Method { object, .. }) => names_this(object),
+        _ => false,
+    }
+}
+
+/// Builds `return $expr;`.
+fn return_stmt(expr: Expr) -> Stmt {
+    Stmt::new(StmtKind::Return(Some(expr)), Span::dummy())
+}
+
+/// Builds an integer literal.
+fn int(value: i64) -> Expr {
+    Expr::new(ExprKind::IntLiteral(value), Span::dummy())
+}
+
+/// Builds a string literal.
+fn string(value: &str) -> Expr {
+    Expr::new(ExprKind::StringLiteral(value.to_string()), Span::dummy())
+}
+
+/// Builds a local variable read.
+fn variable(name: &str) -> Expr {
+    Expr::new(ExprKind::Variable(name.to_string()), Span::dummy())
+}
+
+/// Builds a call to a generated function.
+fn call(name: &str, args: Vec<Expr>) -> Expr {
+    Expr::new(ExprKind::FunctionCall { name: Name::unqualified(name), args }, Span::dummy())
+}
+
+/// Builds a `switch` with one integer per case, followed by `return null`.
+fn switch(subject: &str, cases: Vec<(i64, Vec<Stmt>)>) -> Vec<Stmt> {
+    switch_groups(subject, cases.into_iter().map(|(id, body)| (vec![int(id)], body)).collect())
+}
+
+/// Builds a `switch` over grouped cases, followed by `return null` for an unknown id.
+fn switch_groups(subject: &str, cases: Vec<(Vec<Expr>, Vec<Stmt>)>) -> Vec<Stmt> {
+    let mut body = Vec::new();
+    if !cases.is_empty() {
+        body.push(Stmt::new(
+            StmtKind::Switch { subject: variable(subject), cases, default: None },
+            Span::dummy(),
+        ));
+    }
+    body.push(return_stmt(Expr::new(ExprKind::Null, Span::dummy())));
+    body
+}

@@ -11,6 +11,9 @@ use super::*;
 
 /// Overrides synthesized Reflection method and property types to their PHP-facing contracts.
 pub(crate) fn patch_builtin_reflection_signatures(checker: &mut Checker) {
+    if crate::reflection_prelude::active() {
+        return;
+    }
     patch_reflection_attribute(checker);
     for class_name in [
         "ReflectionClass",

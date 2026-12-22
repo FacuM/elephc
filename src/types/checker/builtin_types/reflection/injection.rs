@@ -27,6 +27,10 @@ pub(crate) fn inject_builtin_reflection(
     trait_names: &HashSet<String>,
     register: bool,
 ) -> Result<(), CompileError> {
+    // The prelude declares the family as ordinary classes, which reserves the names itself.
+    if crate::reflection_prelude::active() {
+        return Ok(());
+    }
     for builtin_name in [
         "Reflection",
         "ReflectionAttribute",

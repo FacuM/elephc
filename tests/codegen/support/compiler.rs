@@ -558,6 +558,9 @@ fn try_compile_source_to_asm_with_defines_repr_inner(
     let resolved = elephc::password_prelude::inject_if_used(resolved, false, &mut prelude_inventory);
     let resolved = elephc::proc_prelude::inject_if_used(resolved, false, &mut prelude_inventory);
     let resolved = elephc::random_prelude::inject_if_used(resolved, false, &mut prelude_inventory);
+    // Detected on the program alone, as `pipeline::compile` does: the reflectors name extensions.
+    let resolved = elephc::pgsql_prelude::inject_if_used(resolved, false, &mut prelude_inventory);
+    let resolved = elephc::reflection_prelude::inject_if_used(resolved, false, &mut prelude_inventory);
     let resolved = elephc::testing_prelude::inject_if_used(resolved, false, &mut prelude_inventory);
     let resolved = elephc::curl_prelude::inject_if_used(resolved, false, &mut prelude_inventory);
     let resolved = elephc::xml_prelude::inject_if_used(resolved, false, &mut prelude_inventory);
@@ -581,7 +584,6 @@ fn try_compile_source_to_asm_with_defines_repr_inner(
         tidy_clean_output,
         &mut prelude_inventory,
     );
-    let resolved = elephc::pgsql_prelude::inject_if_used(resolved, false, &mut prelude_inventory);
     let resolved = elephc::zip_prelude::inject_if_used(resolved, false, false, &mut prelude_inventory);
     let resolved = elephc::sysv_prelude::inject_if_used(resolved, &mut prelude_inventory);
     let resolved = elephc::fileinfo_prelude::inject_if_used_for_version(

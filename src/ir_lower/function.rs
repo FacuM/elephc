@@ -1416,13 +1416,36 @@ pub(crate) fn lower_clone_override_function(
     constants: &std::collections::HashMap<String, (ExprKind, PhpType)>,
     fiber_return_sigs: &std::collections::HashMap<String, FunctionSig>,
 ) -> FunctionSig {
+    lower_scoped_synthetic_function(
+        function_name, params, PhpType::Void, scope, body, module, check_result, functions,
+        constants, fiber_return_sigs,
+    )
+}
+
+/// Lowers one compiler-written function whose body sees `scope` as its lexical class.
+///
+/// A parameter named `this` types the receiver. A non-void `return_type` counts as declared,
+/// so a body that falls off its end is a compiler bug rather than a silent null.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn lower_scoped_synthetic_function(
+    function_name: &str,
+    params: &[(String, PhpType)],
+    return_type: PhpType,
+    scope: Option<&str>,
+    body: &[Stmt],
+    module: &mut Module,
+    check_result: &CheckResult,
+    functions: &std::collections::HashMap<String, FunctionSig>,
+    constants: &std::collections::HashMap<String, (ExprKind, PhpType)>,
+    fiber_return_sigs: &std::collections::HashMap<String, FunctionSig>,
+) -> FunctionSig {
     let sig = FunctionSig {
         params: params.to_vec(),
         param_type_exprs: vec![None; params.len()],
         param_attributes: Vec::new(),
         defaults: vec![None; params.len()],
-        return_type: PhpType::Void,
-        declared_return: false,
+        return_type: return_type.clone(),
+        declared_return: return_type != PhpType::Void,
         by_ref_return: false,
         ref_params: vec![false; params.len()],
         declared_params: vec![false; params.len()],
@@ -1437,7 +1460,7 @@ pub(crate) fn lower_clone_override_function(
     {
         return sig;
     }
-    let mut function = Function::new(function_name.to_string(), IrType::Void, PhpType::Void);
+    let mut function = Function::new(function_name.to_string(), return_ir_type(&return_type), return_type.clone());
     function.flags.is_synthetic = true;
     // The body is lowered AS IF it were written inside `scope`, so the EIR function has to carry
     // that scope too. Leaving `lexical_class` at `None` made a nested `clone($o, [...])` inside an
@@ -1506,8 +1529,8 @@ pub(crate) fn lower_clone_override_function(
         function_name.to_string(),
         constants,
         scope.map(str::to_string),
-        PhpType::Void,
-        false,
+        return_type.clone(),
+        return_type != PhpType::Void,
         params,
         None,
         false,
@@ -3209,7 +3232,27 @@ fn direct_closure_return_expr_type(
                 }
                 _ => {}
             }
+        } else if let PhpType::Object(class) = direct_closure_return_expr_type(object, captures, params, ctx) {
+            // `(new P)->name`: the receiver's own expression names its class.
+            let declared = ctx.classes.get(class.trim_start_matches('\\'));
+            if let Some((_, ty)) =
+                declared.and_then(|info| info.properties.iter().find(|(name, _)| name == property))
+            {
+                return ty.clone();
+            }
         }
+    }
+    // The syntactic fallback types what it does not recognize as `int`; a property whose class
+    // is not known here can hold anything.
+    if matches!(
+        expr.kind,
+        ExprKind::PropertyAccess { .. }
+            | ExprKind::NullsafePropertyAccess { .. }
+            | ExprKind::DynamicPropertyAccess { .. }
+            | ExprKind::NullsafeDynamicPropertyAccess { .. }
+            | ExprKind::StaticPropertyAccess { .. }
+    ) {
+        return PhpType::Mixed;
     }
     crate::types::checker::infer_expr_type_syntactic(expr)
 }

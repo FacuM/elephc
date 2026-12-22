@@ -592,17 +592,14 @@ pub(crate) fn insert_enum_metadata(
     static_method_visibilities.insert("cases".to_string(), Visibility::Public);
     static_method_declaring_classes.insert("cases".to_string(), name.to_string());
     static_method_impl_classes.insert("cases".to_string(), name.to_string());
-    if let Some(_backing_ty) = &backing_type {
+    if let Some(backing_ty) = &backing_type {
         for method_name in ["from", "tryfrom"] {
             static_methods.insert(
                 method_name.to_string(),
                 FunctionSig {
-                    // php declares BackedEnum::from()/tryFrom() as `string|int` even when the
-                    // enum backs onto a narrower type; the value is validated at runtime.
-                    params: vec![(
-                        "value".to_string(),
-                        checker.normalize_union_type(vec![PhpType::Str, PhpType::Int]),
-                    )],
+                    // PHP declares `string|int` whatever the enum backs onto, and reads the
+                    // argument as the backing type; only the declared hint is the union.
+                    params: vec![("value".to_string(), backing_ty.clone())],
                     param_type_exprs: vec![Some(TypeExpr::Union(vec![
                         TypeExpr::Int,
                         TypeExpr::Str,

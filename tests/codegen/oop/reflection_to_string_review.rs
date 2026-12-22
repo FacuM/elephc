@@ -280,7 +280,7 @@ echo new ReflectionMethod('J', 'run');
         Method [ <user> abstract public method run ] {\n}\n\
         Method [ <user, inherits A> public method run ] {\n}\n\
         Method [ <user, inherits AA, ctor> abstract public method __construct ] {\n}\n\
-        Method [ <user, inherits I> abstract public method run ] {\n}\n");
+        Method [ <user, inherits I, prototype I> abstract public method run ] {\n}\n");
 }
 
 /// AST-exported object arguments use double-quoted escapes for control characters.

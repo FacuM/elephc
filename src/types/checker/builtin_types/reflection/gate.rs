@@ -85,11 +85,21 @@ pub(crate) fn program_may_reference_reflection(program: &[Stmt]) -> bool {
     if usage.constructs_dynamic_class {
         return true;
     }
+    if PRELUDE_ONLY_CLASS_NAMES.iter().any(|name| {
+        let key = php_symbol_key(name);
+        usage.classes.contains(&key) || usage.literals.contains(&key)
+    }) {
+        return true;
+    }
     REFLECTION_CLASS_NAMES.iter().any(|name| {
         let key = php_symbol_key(name);
         usage.classes.contains(&key) || usage.literals.contains(&key)
     })
 }
+
+/// Reflection classes only the prelude declares, so the checker injects nothing for them.
+const PRELUDE_ONLY_CLASS_NAMES: &[&str] =
+    &["ReflectionConstant", "ReflectionReference", "ReflectionGenerator", "ReflectionFiber", "Reflector"];
 
 /// Builtins that MANUFACTURE a Reflection object the program never names.
 ///

@@ -346,6 +346,10 @@ pub(super) fn lower_method_call(
             return crate::ir_lower::stmt::lower_throw_access_error_expr(ctx, message, expr.span);
         }
     }
+    let refused = super::object_construction::lower_refused_engine_call(ctx, None, args, expr, PhpType::Mixed);
+    if let Some(value) = refused {
+        return value;
+    }
     if !allow_cdata_invoke {
         let guard = super::nullable_method_calls::reject_ffi_cdata_method_call(ctx, object, op, expr);
         if let Some(value) = guard {
@@ -383,7 +387,7 @@ pub(super) fn lower_method_call(
             "getdefaultproperties" | "getstaticproperties" | "newinstancewithoutconstructor")
         && ctx.classes.keys().any(|class| crate::ir_lower::property_default_errors::has_initialization_effect(ctx, class))
     {
-        if is_reflection_class_construction_receiver(ctx, object.value) {
+        if super::reflection_new_instance::is_class_reflector(ctx, object.value) {
             let owns_receiver = ctx.value_is_owning_temporary(object)
                 && !ctx.value_is_owned_unboxed_local_load(object.value);
             if owns_receiver {
@@ -395,7 +399,8 @@ pub(super) fn lower_method_call(
             let borrowed = ctx.emit_value(Op::Borrow, vec![object.value], None,
                 ctx.builder.value_php_type(object.value).clone(), Op::Borrow.default_effects(),
                 Some(expr.span));
-            let name = lower_property_get_from_value(ctx, borrowed, "__name", Op::PropGet, expr);
+            let slot = if crate::reflection_prelude::active() { "name" } else { "__name" };
+            let name = lower_property_get_from_value(ctx, borrowed, slot, Op::PropGet, expr);
             crate::ir_lower::property_default_errors::for_dynamic_class(ctx, name, expr.span);
             if php_symbol_key(method) == "getdefaultproperties" {
                 crate::ir_lower::property_default_errors::for_reflection_default_properties(

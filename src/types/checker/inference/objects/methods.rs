@@ -327,6 +327,9 @@ impl Checker {
         object: &Expr,
         method: &str,
     ) -> Option<PhpType> {
+        if crate::reflection_prelude::active() {
+            return None;
+        }
         let ExprKind::Variable(name) = &object.kind else {
             return None;
         };
@@ -779,8 +782,12 @@ impl Checker {
                 // It is resolved here, one round before its instantiation exists.
                 return Ok(return_ty);
             } else {
-                if self.allow_undefined_method_calls
-                    && !self.classes.get(class_name).is_some_and(|info| info.is_internal)
+                // `ReflectionType` declares nothing its subclasses add, and callers rarely narrow it.
+                let engine_method =
+                    crate::reflection_prelude::engine_method(&format!("{class_name}::{method}")).is_some();
+                if engine_method
+                    || self.allow_undefined_method_calls
+                        && !self.classes.get(class_name).is_some_and(|info| info.is_internal)
                 {
                     let descendants = self.class_and_descendants(class_name);
                     let method_override = descendants.iter().any(|descendant| {
@@ -1491,6 +1498,18 @@ impl Checker {
                         class_name,
                     )?;
                 }
+            } else if let Some(callee) = class_info
+                .methods
+                .contains_key(&method_key)
+                .then(|| self.declared_engine_method(&format!("{class_name}::{method}")))
+                .flatten()
+            {
+                self.record_engine_call_error(
+                    expr.span,
+                    "Error",
+                    format!("Non-static method {callee}() cannot be called statically"),
+                );
+                return Ok(PhpType::Mixed);
             } else if class_info.methods.contains_key(&method_key) {
                 return Err(CompileError::new(
                     expr.span,

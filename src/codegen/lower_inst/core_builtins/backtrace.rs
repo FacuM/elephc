@@ -348,7 +348,7 @@ pub(super) fn lower_debug_backtrace(
     let done = ctx.next_label("debug_backtrace_done");
     ctx.load_value_to_result(limit)?;
     emit_branch_if_negative(ctx, &empty);
-    emit_active_trace(ctx, inst)?;
+    emit_trace(ctx, expect_operand(inst, 0)?, Some(limit), None)?;
     abi::emit_jump(ctx.emitter, &done);
     ctx.emitter.label(&empty);
     emit_empty_trace(ctx)?;
@@ -356,10 +356,46 @@ pub(super) fn lower_debug_backtrace(
     Ok(())
 }
 
-/// Walks the active activation chain and asks each PHP frame reader to materialize one frame.
-fn emit_active_trace(ctx: &mut FunctionContext<'_>, inst: &Instruction) -> Result<()> {
-    let options = expect_operand(inst, 0)?;
-    let limit = expect_operand(inst, 1)?;
+/// Builds the backtrace of the stack a coroutine runs on.
+pub(super) fn lower_coroutine_backtrace(ctx: &mut FunctionContext<'_>, inst: &Instruction) -> Result<()> {
+    emit_trace(ctx, expect_operand(inst, 1)?, None, Some(expect_operand(inst, 0)?))
+}
+
+/// Loads the head of a coroutine's activation chain into the integer result register.
+///
+/// Every coroutine has its own chain: the published one while it runs, else the head its last
+/// switch saved.
+fn load_coroutine_frame_head(ctx: &mut FunctionContext<'_>, coroutine: crate::ir::ValueId) -> Result<()> {
+    let offset = crate::codegen::runtime::FIBER_OWN_CALL_FRAME_OFFSET;
+    let suspended = ctx.next_label("coroutine_trace_suspended");
+    let done = ctx.next_label("coroutine_trace_head");
+    ctx.load_value_to_result(coroutine)?;
+    abi::emit_call_label(ctx.emitter, "__rt_mixed_unbox");
+    let (object, scratch) = match ctx.emitter.target.arch {
+        Arch::AArch64 => ("x1", "x9"),
+        Arch::X86_64 => ("rdi", "r11"),
+    };
+    let result = abi::int_result_reg(ctx.emitter);
+    abi::emit_load_symbol_to_reg(ctx.emitter, scratch, "_fiber_current", 0);
+    ctx.emitter.instruction(&format!("cmp {object}, {scratch}"));               // is this the coroutine running now?
+    ctx.emitter.instruction(&format!("{} {suspended}", if scratch == "x9" { "b.ne" } else { "jne" })); // a waiting one saved its chain
+    abi::emit_load_symbol_to_reg(ctx.emitter, result, "_exc_call_frame_top", 0);
+    abi::emit_jump(ctx.emitter, &done);
+    ctx.emitter.label(&suspended);
+    abi::emit_load_from_address(ctx.emitter, result, object, offset as usize);
+    ctx.emitter.label(&done);
+    Ok(())
+}
+
+/// Walks an activation chain and asks each PHP frame reader to materialize one frame.
+///
+/// The chain is the running one, or that of `coroutine`; no `limit` means every frame.
+fn emit_trace(
+    ctx: &mut FunctionContext<'_>,
+    options: crate::ir::ValueId,
+    limit: Option<crate::ir::ValueId>,
+    coroutine: Option<crate::ir::ValueId>,
+) -> Result<()> {
     allocate_mixed_array(ctx, 4);
     abi::emit_reserve_temporary_stack(ctx.emitter, TRACE_STATE_BYTES);
     abi::emit_store_to_sp(
@@ -373,7 +409,12 @@ fn emit_active_trace(ctx: &mut FunctionContext<'_>, inst: &Instruction) -> Resul
         abi::int_result_reg(ctx.emitter),
         TRACE_OPTIONS_OFFSET,
     );
-    ctx.load_value_to_result(limit)?;
+    match limit {
+        Some(limit) => {
+            ctx.load_value_to_result(limit)?;
+        }
+        None => abi::emit_load_int_immediate(ctx.emitter, abi::int_result_reg(ctx.emitter), 0),
+    }
     abi::emit_store_to_sp(
         ctx.emitter,
         abi::int_result_reg(ctx.emitter),
@@ -385,12 +426,16 @@ fn emit_active_trace(ctx: &mut FunctionContext<'_>, inst: &Instruction) -> Resul
         abi::int_result_reg(ctx.emitter),
         TRACE_COUNT_OFFSET,
     );
-    abi::emit_load_symbol_to_reg(
-        ctx.emitter,
-        abi::int_result_reg(ctx.emitter),
-        "_exc_call_frame_top",
-        0,
-    );
+    if let Some(coroutine) = coroutine {
+        load_coroutine_frame_head(ctx, coroutine)?;
+    } else {
+        abi::emit_load_symbol_to_reg(
+            ctx.emitter,
+            abi::int_result_reg(ctx.emitter),
+            "_exc_call_frame_top",
+            0,
+        );
+    }
     abi::emit_store_to_sp(
         ctx.emitter,
         abi::int_result_reg(ctx.emitter),
@@ -574,16 +619,23 @@ fn emit_frame_reader_callback(ctx: &mut FunctionContext<'_>, materialize: bool) 
     ctx.emitter.label(&materialize_label);
     allocate_mixed_hash(ctx, 8);
     abi::emit_push_reg(ctx.emitter, abi::int_result_reg(ctx.emitter));
+    // PHP leaves `file` and `line` out of a frame the engine itself called.
+    let from_engine = ctx.next_label("backtrace_frame_from_engine");
+    emit_branch_if_generated_line(ctx, CALLBACK_LINE_OFFSET + 16, &from_engine);
     let file = ctx.module.source_path.clone().unwrap_or_else(|| "Unknown".to_string());
     insert_boxed_string(ctx, "file", &file);
     insert_callback_line(ctx);
+    ctx.emitter.label(&from_engine);
     let (class, function, call_type) = frame_function_parts(ctx);
     insert_boxed_string(ctx, "function", &function);
-    if let Some(class) = class {
-        insert_boxed_string(ctx, "class", &class);
-        insert_boxed_string(ctx, "type", call_type);
+    // PHP's key order puts the object between the class and the call type.
+    if let Some(class) = &class {
+        insert_boxed_string(ctx, "class", class);
     }
     insert_callback_object(ctx)?;
+    if class.is_some() {
+        insert_boxed_string(ctx, "type", call_type);
+    }
     insert_callback_arguments(ctx)?;
     abi::emit_pop_reg(ctx.emitter, abi::int_result_reg(ctx.emitter));
     emit_box_current_owned_value_as_mixed(
@@ -680,6 +732,20 @@ fn capture_callback_argument_count(ctx: &mut FunctionContext<'_>) -> Result<()> 
         CALLBACK_ARG_COUNT_OFFSET,
     );
     Ok(())
+}
+
+/// Branches to `label` when the saved caller line belongs to compiler-generated code.
+fn emit_branch_if_generated_line(ctx: &mut FunctionContext<'_>, offset: usize, label: &str) {
+    let line = abi::int_result_reg(ctx.emitter);
+    let limit = abi::secondary_scratch_reg(ctx.emitter);
+    abi::emit_load_temporary_stack_slot(ctx.emitter, line, offset);
+    abi::emit_load_int_immediate(ctx.emitter, limit, i64::from(crate::span::SYNTHETIC_LINE_BASE));
+    ctx.emitter.instruction(&format!("cmp {line}, {limit}"));                   // does the caller's line lie past every source line?
+    let past = match ctx.emitter.target.arch {
+        Arch::AArch64 => "b.hs",
+        Arch::X86_64 => "jae",
+    };
+    ctx.emitter.instruction(&format!("{past} {label}"));                        // the engine made this call
 }
 
 /// Inserts the dynamic call-site line saved in the activation record.
@@ -1107,6 +1173,9 @@ fn emit_printed_frame(ctx: &mut FunctionContext<'_>) -> Result<()> {
         CALLBACK_PRINT_INDEX_OFFSET,
     );
     abi::emit_write_stdout(ctx.emitter, &PhpType::Int);
+    let from_engine = ctx.next_label("printed_frame_from_engine");
+    let named = ctx.next_label("printed_frame_name");
+    emit_branch_if_generated_line(ctx, CALLBACK_LINE_OFFSET, &from_engine);
     let file = ctx.module.source_path.as_deref().unwrap_or("Unknown");
     write_static_trace_bytes(ctx, &format!(" {file}("));
     abi::emit_load_temporary_stack_slot(
@@ -1115,7 +1184,12 @@ fn emit_printed_frame(ctx: &mut FunctionContext<'_>) -> Result<()> {
         CALLBACK_LINE_OFFSET,
     );
     abi::emit_write_stdout(ctx.emitter, &PhpType::Int);
-    write_static_trace_bytes(ctx, &format!("): {}(", display_function_name(ctx)));
+    write_static_trace_bytes(ctx, ")");
+    abi::emit_jump(ctx.emitter, &named);
+    ctx.emitter.label(&from_engine);
+    write_static_trace_bytes(ctx, " [internal function]");
+    ctx.emitter.label(&named);
+    write_static_trace_bytes(ctx, &format!(": {}(", display_function_name(ctx)));
     emit_printed_live_arguments(ctx)?;
     write_static_trace_bytes(ctx, ")\n");
     abi::emit_load_int_immediate(ctx.emitter, abi::int_result_reg(ctx.emitter), 0);

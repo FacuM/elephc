@@ -743,6 +743,10 @@ pub(super) fn resolve_instance_method_callable(
 ) -> Option<StaticCallableBinding> {
     let class_name = instance_callable_object_class(ctx, object)?;
     let method_key = php_symbol_key(&method);
+    // Such a callable is a closure around the call, with a closure's own calling convention.
+    if super::bodyless_callables::wrapped_method_params(ctx, &class_name, &method_key).is_some() {
+        return None;
+    }
     let signature = class_method_signature(ctx, &class_name, &method_key)?.clone();
     Some(StaticCallableBinding::InstanceMethod {
         object: Box::new(object.clone()),

@@ -1,0 +1,96 @@
+//! Purpose:
+//! Records the closures a program creates, keyed by their compiled function name.
+//!
+//! Called from:
+//! - `crate::ir_lower::expr::closures`, which reports each closure it lowers.
+//! - `super::Builder::build()`, which turns them into records.
+//!
+//! Key details:
+//! - A closure has no declaration statement, so its lowering is the only place that knows both
+//!   its compiled name and its lexical scope.
+//! - Two closures on one source line share their PHP name, hence the compiled name as key.
+
+use std::cell::RefCell;
+
+use crate::parser::ast::{Expr, ExprKind};
+
+use super::callables::Callable;
+use super::{Builder, Record, Value};
+
+/// One closure expression with the facts only its lowering site knows.
+struct Closure {
+    name: String,
+    display: String,
+    scope: Option<String>,
+    generator: bool,
+    expr: Expr,
+}
+
+std::thread_local! {
+    /// Closures lowered since the last build on this thread.
+    static CLOSURES: RefCell<Vec<Closure>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Forgets the closures of an earlier compile that ended before its records were built.
+pub(in crate::ir_lower) fn reset_closures() {
+    CLOSURES.with(|closures| closures.borrow_mut().clear());
+}
+
+/// Remembers a lowered closure when the program can reflect it.
+pub(in crate::ir_lower) fn record_closure(
+    name: &str,
+    display: Option<String>,
+    scope: Option<&str>,
+    generator: bool,
+    expr: &Expr,
+) {
+    if !crate::reflection_prelude::active() || !expr.span.is_from_source() {
+        return;
+    }
+    let closure = Closure {
+        name: name.to_string(),
+        display: display.unwrap_or_else(|| "{closure}".to_string()),
+        scope: scope.map(str::to_string),
+        generator,
+        expr: expr.clone(),
+    };
+    CLOSURES.with(|closures| closures.borrow_mut().push(closure));
+}
+
+impl Builder<'_> {
+    /// Returns a record per closure, keyed `closure:` and its compiled name.
+    pub(super) fn closure_records(&mut self) -> Vec<(String, Value)> {
+        let closures = CLOSURES.with(|closures| std::mem::take(&mut *closures.borrow_mut()));
+        let mut out = Vec::new();
+        for closure in &closures {
+            let ExprKind::Closure {
+                params, param_attributes, variadic, variadic_by_ref, variadic_type, return_type, body,
+                is_static, by_ref_return, captures, ..
+            } = &closure.expr.kind else { continue };
+            let mut record = Record::default();
+            record.set("n", Value::str(closure.display.as_str()));
+            record.set("flags", Value::Int(if *is_static { 17 } else { 1 }));
+            record.set("scope", Value::opt_str(closure.scope.clone()));
+            record.set("gen", Value::Bool(closure.generator));
+            let used = captures.iter().filter(|name| *name != "this").map(|name| Value::str(name.as_str())).collect();
+            record.set("use", Value::List(used));
+            self.callable(&mut record, &Callable {
+                scope: closure.scope.as_deref(),
+                relative: None,
+                params,
+                param_attributes,
+                variadic: variadic.as_deref(),
+                variadic_by_ref: *variadic_by_ref,
+                variadic_type: variadic_type.as_ref(),
+                return_type: return_type.as_ref(),
+                by_ref_return: *by_ref_return,
+                attributes: &[],
+                promoted: Vec::new(),
+                body,
+                span: closure.expr.span,
+            });
+            out.push((format!("closure:{}", closure.name), record.finish()));
+        }
+        out
+    }
+}

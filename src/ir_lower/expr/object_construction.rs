@@ -9,6 +9,40 @@
 
 use super::*;
 
+/// Returns whether any class-like, extern or packed class has this name.
+fn is_known_class(ctx: &LoweringContext<'_, '_>, class: &str) -> bool {
+    let class = class.trim_start_matches('\\');
+    ctx.classes.contains_key(class) || ctx.interfaces.contains_key(class) || ctx.extern_classes.contains_key(class)
+        || ctx.packed_classes.contains_key(class)
+}
+
+/// Lowers a call an engine method refuses: its arguments run, then the recorded exception is thrown.
+///
+/// `constructs` names the class of a `new` expression. The exception is itself built at this
+/// span, so constructing its class is never the refused call.
+pub(super) fn lower_refused_engine_call(
+    ctx: &mut LoweringContext<'_, '_>,
+    constructs: Option<&str>,
+    args: &[Expr],
+    expr: &Expr,
+    result: PhpType,
+) -> Option<LoweredValue> {
+    let crate::types::ThrowAccessKind::EngineCall { exception, message } = &ctx.throw_access_site(expr.span)?.kind else {
+        return None;
+    };
+    if constructs.is_some_and(|class| class.trim_start_matches('\\') == *exception) {
+        return None;
+    }
+    let (exception, message) = (*exception, message.clone());
+    for arg in args {
+        let value = lower_expr(ctx, arg);
+        if ctx.value_is_owning_temporary(value) {
+            crate::ir_lower::ownership::release_if_owned(ctx, value, Some(arg.span));
+        }
+    }
+    Some(crate::ir_lower::stmt::lower_throw_access_exception_expr_as(ctx, exception, &message, expr.span, result))
+}
+
 /// Lowers fixed-class object construction.
 pub(super) fn lower_new_object(
     ctx: &mut LoweringContext<'_, '_>,
@@ -17,6 +51,13 @@ pub(super) fn lower_new_object(
     expr: &Expr,
 ) -> LoweredValue {
     let object_type = PhpType::Object(class_name.as_str().to_string());
+    if crate::reflection_prelude::active() && !is_known_class(ctx, class_name.as_str()) {
+        let message = format!("Class \"{}\" not found", class_name.as_str().trim_start_matches('\\'));
+        return crate::ir_lower::stmt::lower_throw_access_error_expr_as(ctx, &message, expr.span, PhpType::Mixed);
+    }
+    if let Some(refused) = lower_refused_engine_call(ctx, Some(class_name.as_str()), args, expr, object_type.clone()) {
+        return refused;
+    }
     let constructor_throw_site = ctx.throw_access_site(expr.span).cloned();
     if let Some(info) = constructor_throw_site {
         if let crate::types::ThrowAccessKind::PrivateConstructor {
@@ -301,6 +342,9 @@ pub(super) fn lower_reflection_class_constructor_operands(
     ctx: &mut LoweringContext<'_, '_>,
     args: &[Expr],
 ) -> Option<Vec<ValueId>> {
+    if crate::reflection_prelude::active() {
+        return None;
+    }
     let reflected_arg = reflection_class_constructor_class_arg(ctx, args)?;
     let class_name = instance_callable_object_class(ctx, &reflected_arg)?;
     let lowered = lower_expr(ctx, &reflected_arg);
@@ -330,6 +374,9 @@ pub(super) fn lower_reflection_method_constructor_operands(
     ctx: &mut LoweringContext<'_, '_>,
     args: &[Expr],
 ) -> Option<Vec<ValueId>> {
+    if crate::reflection_prelude::active() {
+        return None;
+    }
     let (class_arg, method_arg) = reflection_method_constructor_regular_args(ctx, args)?;
     Some(vec![
         lower_expr(ctx, &class_arg).value,
@@ -383,6 +430,9 @@ pub(super) fn lower_reflection_parameter_constructor_operands(
     ctx: &mut LoweringContext<'_, '_>,
     args: &[Expr],
 ) -> Option<Vec<ValueId>> {
+    if crate::reflection_prelude::active() {
+        return None;
+    }
     let arg_exprs = reflection_parameter_constructor_arg_exprs(ctx, args)?;
     Some(
         arg_exprs

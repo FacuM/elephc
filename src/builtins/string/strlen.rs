@@ -53,7 +53,8 @@ fn validate(input: &BuiltinSemanticInput<'_>) -> Result<(), CompileError> {
     // string-cast operation, then the same string-length operation. An unannotated
     // parameter with no call site keeps the checker's `Int` placeholder, and a builtin
     // string parameter is not rewritten by parameter binding, so `Int`/`Float`/`Bool`
-    // must be accepted and cast here exactly like `Mixed`.
+    // must be accepted and cast here exactly like `Mixed`. An object converts through its
+    // `__toString()`.
     if !matches!(
         ty,
         PhpType::Str
@@ -63,6 +64,7 @@ fn validate(input: &BuiltinSemanticInput<'_>) -> Result<(), CompileError> {
             | PhpType::Float
             | PhpType::Bool
             | PhpType::False
+            | PhpType::Object(_)
     ) {
         return Err(CompileError::new(
             input.span,
@@ -93,7 +95,8 @@ fn lower(
         | PhpType::Int
         | PhpType::Float
         | PhpType::Bool
-        | PhpType::False => {
+        | PhpType::False
+        | PhpType::Object(_) => {
             ctx.emit_value(
                 Op::Cast,
                 vec![value],

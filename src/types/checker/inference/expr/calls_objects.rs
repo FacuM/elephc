@@ -180,7 +180,9 @@ impl Checker {
                 self.constants
                     .get(name.as_str())
                     .cloned()
-                    .or_else(|| self.eval_barrier_active.then_some(PhpType::Mixed))
+                    .or_else(|| {
+                        (self.eval_barrier_active || crate::reflection_prelude::active()).then_some(PhpType::Mixed)
+                    })
                     .ok_or_else(|| {
                         CompileError::new(expr.span, &format!("Undefined constant: {}", name))
                     })

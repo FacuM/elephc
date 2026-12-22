@@ -137,6 +137,9 @@ pub struct Module {
     /// identity (`@<unix seconds> <label>`). `None` when the probe is not linked.
     pub apm_rules: Option<String>,
     pub functions: Vec<Function>,
+    /// Whether reflectors are the prelude's PHP classes; codegen may run on another thread than
+    /// the front end, so the choice travels with the module.
+    pub reflection_prelude: bool,
     pub class_methods: Vec<Function>,
     pub closures: Vec<Function>,
     /// Entry remapping for explicit-scope binds whose source closure is selected at runtime.
@@ -253,6 +256,7 @@ impl Module {
             apm_collector: None,
             apm_rules: None,
             functions: Vec::new(),
+            reflection_prelude: false,
             class_methods: Vec::new(),
             closures: Vec::new(),
             closure_scope_variants: Vec::new(),
@@ -363,11 +367,14 @@ impl Module {
     /// hydration: the checker's AST walk (every spelling of `unserialize`, including a string
     /// literal or first-class callable handed to `array_map` or `call_user_func`, the session
     /// decoder, PDO and mysqli object fetches; not `eval()`) or a lowered direct call of the runtime
-    /// unserializer.
+    /// unserializer. The reflection prelude decodes its own metadata, which holds no object.
     pub(crate) fn can_hydrate_objects(&self) -> bool {
         self.checker_hydrates_objects
             || self
                 .function_bodies()
+                .filter(|function| {
+                    !(self.reflection_prelude && function.name.starts_with("__elephc_refl_"))
+                })
                 .flat_map(|function| function.instructions.iter())
                 .any(|inst| {
                     matches!(
@@ -417,6 +424,7 @@ impl Module {
                                 crate::ir::CoreBuiltinOp::from_i64(selector),
                                 Some(
                                     crate::ir::CoreBuiltinOp::DebugBacktrace
+                                        | crate::ir::CoreBuiltinOp::CoroutineBacktrace
                                         | crate::ir::CoreBuiltinOp::DebugPrintBacktrace
                                         | crate::ir::CoreBuiltinOp::DiagnosticCallerLine
                                 )

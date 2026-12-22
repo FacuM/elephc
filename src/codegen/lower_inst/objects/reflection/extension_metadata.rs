@@ -8,6 +8,7 @@
 //! - Only scalar/string collection slots are emitted here; object collections are separate.
 
 use super::*;
+use crate::ir_lower::reflection_metadata::{REFLECTION_CLASSES, STANDARD_CLASSES};
 
 /// One extension's reflection-visible metadata.
 struct ExtensionDescriptor {
@@ -16,46 +17,6 @@ struct ExtensionDescriptor {
     function_names: &'static [&'static str],
     dependencies: &'static [(&'static str, &'static str)],
 }
-
-/// php-src 8.5.10's `reflection` extension class list, in declaration order.
-const REFLECTION_CLASSES: &[&str] = &[
-    "ReflectionException",
-    "Reflection",
-    "Reflector",
-    "ReflectionFunctionAbstract",
-    "ReflectionFunction",
-    "ReflectionGenerator",
-    "ReflectionParameter",
-    "ReflectionType",
-    "ReflectionNamedType",
-    "ReflectionUnionType",
-    "ReflectionIntersectionType",
-    "ReflectionMethod",
-    "ReflectionClass",
-    "ReflectionObject",
-    "ReflectionProperty",
-    "ReflectionClassConstant",
-    "ReflectionExtension",
-    "ReflectionZendExtension",
-    "ReflectionReference",
-    "ReflectionAttribute",
-    "ReflectionEnum",
-    "ReflectionEnumUnitCase",
-    "ReflectionEnumBackedCase",
-    "ReflectionFiber",
-    "ReflectionConstant",
-    "PropertyHookType",
-];
-
-/// php-src 8.5.10's `standard` extension classes surfaced by `getClassNames()`.
-const STANDARD_CLASSES: &[&str] = &[
-    "AssertionError",
-    "Directory",
-    "RoundingMode",
-    "StreamBucket",
-    "__PHP_Incomplete_Class",
-    "php_user_filter",
-];
 
 /// Returns the descriptor for one extension name, or `None` for an unknown extension.
 fn extension_descriptor(name: &str) -> Option<ExtensionDescriptor> {

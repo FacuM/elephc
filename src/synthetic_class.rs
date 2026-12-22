@@ -240,17 +240,17 @@ pub fn e_bool(value: bool) -> Expr {
 
 /// An integer literal.
 pub fn e_int(value: i64) -> Expr {
-    Expr::int_lit(value)
+    Expr::new(ExprKind::IntLiteral(value), node_span())
 }
 
 /// A string literal.
 pub fn e_str(value: &str) -> Expr {
-    Expr::string_lit(value)
+    Expr::new(ExprKind::StringLiteral(value.to_string()), node_span())
 }
 
 /// A variable read, written WITHOUT the leading `$`.
 pub fn e_var(name: &str) -> Expr {
-    Expr::var(name)
+    Expr::new(ExprKind::Variable(name.to_string()), node_span())
 }
 
 /// `$this`.
@@ -449,12 +449,12 @@ pub fn e_const(name: &str) -> Expr {
 
 /// A float literal.
 pub fn e_float(value: f64) -> Expr {
-    Expr::float_lit(value)
+    Expr::new(ExprKind::FloatLiteral(value), node_span())
 }
 
 /// A binary operation `left op right`.
 pub fn e_binop(left: Expr, op: BinOp, right: Expr) -> Expr {
-    Expr::binop(left, op, right)
+    Expr::new(ExprKind::BinaryOp { left: Box::new(left), op, right: Box::new(right) }, node_span())
 }
 
 /// `left . right` — PHP string concatenation.
@@ -508,12 +508,12 @@ pub fn e_not(value: Expr) -> Expr {
 
 /// `@value` — evaluates `value` while suppressing PHP diagnostics.
 pub fn e_error_suppress(value: Expr) -> Expr {
-    Expr::new(ExprKind::ErrorSuppress(Box::new(value)), Span::dummy())
+    Expr::new(ExprKind::ErrorSuppress(Box::new(value)), node_span())
 }
 
 /// `clone value`.
 pub fn e_clone(value: Expr) -> Expr {
-    Expr::new(ExprKind::Clone(Box::new(value)), Span::dummy())
+    Expr::new(ExprKind::Clone(Box::new(value)), node_span())
 }
 
 /// `@value`, PHP's error-suppression operator.
@@ -522,7 +522,7 @@ pub fn e_clone(value: Expr) -> Expr {
 /// diagnostic — the session module's cookie and cache-header emission, which php silently skips
 /// once the response has started instead of warning like a user `header()` call would.
 pub fn e_suppress(value: Expr) -> Expr {
-    Expr::new(ExprKind::ErrorSuppress(Box::new(value)), Span::dummy())
+    Expr::new(ExprKind::ErrorSuppress(Box::new(value)), node_span())
 }
 
 /// `-value`, the unary minus.
@@ -588,17 +588,17 @@ pub fn e_post_inc(name: &str) -> Expr {
 
 /// `++$name` in expression position; the expression evaluates to the incremented value.
 pub fn e_pre_inc(name: &str) -> Expr {
-    Expr::new(ExprKind::PreIncrement(name.to_string()), Span::dummy())
+    Expr::new(ExprKind::PreIncrement(name.to_string()), node_span())
 }
 
 /// `$name--` in expression position.
 pub fn e_post_dec(name: &str) -> Expr {
-    Expr::new(ExprKind::PostDecrement(name.to_string()), Span::dummy())
+    Expr::new(ExprKind::PostDecrement(name.to_string()), node_span())
 }
 
 /// `--$name` in expression position; the expression evaluates to the decremented value.
 pub fn e_pre_dec(name: &str) -> Expr {
-    Expr::new(ExprKind::PreDecrement(name.to_string()), Span::dummy())
+    Expr::new(ExprKind::PreDecrement(name.to_string()), node_span())
 }
 
 /// A list array literal `[a, b, c]`.
@@ -772,7 +772,7 @@ pub fn e_expr_call(callee: Expr, args: Vec<Expr>) -> Expr {
             callee: Box::new(callee),
             args,
         },
-        Span::dummy(),
+        node_span(),
     )
 }
 
@@ -894,6 +894,11 @@ pub fn e_static_class() -> Expr {
     e_class_name_of(StaticReceiver::Static)
 }
 
+/// `name: value`, one named argument.
+pub fn e_named_arg(name: &str, value: Expr) -> Expr {
+    Expr::new(ExprKind::NamedArg { name: name.to_string(), value: Box::new(value) }, node_span())
+}
+
 /// `Foo::class`.
 pub fn e_named_class(class_name_text: &str) -> Expr {
     e_class_name_of(StaticReceiver::Named(class_name(class_name_text)))
@@ -949,7 +954,7 @@ pub fn s_static_prop_array_assign(
 /// one index (`Class::$prop[$a][$b] = <value>`, `$x[$a][$b] = <value>`): the parser's
 /// `NestedArrayAssign`, whose target is the full `ArrayAccess` chain.
 pub fn s_nested_array_assign(target: Expr, value: Expr) -> Stmt {
-    Stmt::new(StmtKind::NestedArrayAssign { target, value }, Span::dummy())
+    Stmt::new(StmtKind::NestedArrayAssign { target, value }, node_span())
 }
 
 /// `self::$prop[<index>] = <value>;` in statement position.
@@ -964,7 +969,7 @@ pub fn s_self_static_prop_array_assign(property: &str, index: Expr, value: Expr)
             index,
             value,
         },
-        Span::dummy(),
+        node_span(),
     )
 }
 
@@ -976,7 +981,7 @@ pub fn s_self_static_prop_array_push(property: &str, value: Expr) -> Stmt {
             property: property.to_string(),
             value,
         },
-        Span::dummy(),
+        node_span(),
     )
 }
 
@@ -1085,7 +1090,7 @@ pub fn s_array_assign(array: &str, index: Expr, value: Expr) -> Stmt {
 
 /// Builds a parser-generated synthetic statement group (nested append lowering).
 pub fn s_synthetic(body: Vec<Stmt>) -> Stmt {
-    Stmt::new(StmtKind::Synthetic(body), Span::dummy())
+    Stmt::new(StmtKind::Synthetic(body), node_span())
 }
 
 /// `global $name;` — imports a global variable into the current function scope.
@@ -1595,6 +1600,8 @@ pub struct MethodBuilder {
     /// `param_attr`. Left empty when no parameter carries one, so the common method pays
     /// nothing; `build` pads it back out to the parameter count the parser would produce.
     param_attributes: Vec<Vec<AttributeGroup>>,
+    /// Attributes of the method itself.
+    attributes: Vec<AttributeGroup>,
 }
 
 /// Starts a `public` instance method named `name`.
@@ -1606,10 +1613,17 @@ pub fn method(name: &str) -> MethodBuilder {
         is_final: false,
         signature: Signature::default(),
         param_attributes: Vec::new(),
+        attributes: Vec::new(),
     }
 }
 
 impl MethodBuilder {
+    /// Attaches an attribute to the method.
+    pub fn attributed(mut self, group: AttributeGroup) -> Self {
+        self.attributes.push(group);
+        self
+    }
+
     /// Attaches a PHP 8 attribute to the parameter added LAST (`#[\SensitiveParameter] $pw`).
     ///
     /// Written as a separate call rather than an argument to every `param*` because a
@@ -1620,7 +1634,12 @@ impl MethodBuilder {
     /// `name` is spelled as it appears in source, leading `\` included: the parser keeps the
     /// qualification (`NameKind`), and `\SensitiveParameter` is a different node from
     /// `SensitiveParameter` — inside a `namespace Pdo` block it is also a different CLASS.
-    pub fn param_attr(mut self, name: &str) -> Self {
+    pub fn param_attr(self, name: &str) -> Self {
+        self.param_attr_with(name, Vec::new())
+    }
+
+    /// Attaches an attribute with arguments to the parameter added last.
+    pub fn param_attr_with(mut self, name: &str, args: Vec<Expr>) -> Self {
         assert!(
             !self.signature.params.is_empty(),
             "param_attr on {}: an attribute attaches to the parameter added before it",
@@ -1633,7 +1652,7 @@ impl MethodBuilder {
         self.param_attributes[index].push(AttributeGroup {
             attributes: vec![Attribute {
                 name: class_name(name),
-                args: Vec::new(),
+                args,
                 span: node_span(),
             }],
             span: node_span(),
@@ -1812,7 +1831,7 @@ impl MethodBuilder {
     }
 
     /// Builds the method, prepending the `$_unused` consumption when it is needed.
-    fn build(mut self) -> ClassMethod {
+    pub(crate) fn build(mut self) -> ClassMethod {
         let param_attributes = std::mem::take(&mut self.param_attributes);
         let variadic = self.signature.variadic.take();
         let variadic_by_ref = self.signature.variadic_by_ref;
@@ -1847,7 +1866,7 @@ impl MethodBuilder {
             by_ref_return: false,
             body,
             span: node_span(),
-            attributes: Vec::new(),
+            attributes: self.attributes,
         }
     }
 }
@@ -2056,10 +2075,6 @@ fn audit_stmt(stmt: &Stmt, out: &mut Vec<String>) {
             audit_expr(value, out);
         }
         StmtKind::ArrayPush { value, .. } => audit_expr(value, out),
-        StmtKind::NestedArrayAssign { target, value } => {
-            audit_expr(target, out);
-            audit_expr(value, out);
-        }
         StmtKind::PropertyArrayPush { object, value, .. } => {
             audit_expr(object, out);
             audit_expr(value, out);
@@ -2553,6 +2568,12 @@ impl ClassBuilder {
             span: node_span(),
             attributes: Vec::new(),
         });
+        self
+    }
+
+    /// Gives the most recently added constant a declared type. Panics when none was added yet.
+    pub fn constant_type(mut self, ty: TypeExpr) -> Self {
+        self.constants.last_mut().expect("constant_type() needs a constant").type_expr = Some(ty);
         self
     }
 

@@ -179,7 +179,11 @@ pub(super) fn lower_closure_with_context(
     let with_this;
     let captures: &[String] = if !is_static
         && !captures.iter().any(|name| name == "this")
-        && crate::types::checker::closure_body_uses_this(body)
+        && (crate::types::checker::closure_body_uses_this(body)
+            // A reflector can ask any method-defined closure for its `$this`.
+            || (crate::reflection_prelude::active()
+                && expr.span.is_from_source()
+                && ctx.local_slots.contains_key("this")))
     {
         with_this = captures
             .iter()
@@ -347,6 +351,13 @@ pub(super) fn lower_closure_with_context(
         .collect::<Vec<_>>();
     let name = ctx.next_closure_name();
     ctx.register_closure_display_name(&name, expr.span.line);
+    crate::ir_lower::reflection_metadata::record_closure(
+        &name,
+        ctx.peek_closure_display_name(&name),
+        ctx.current_class.as_deref(),
+        ctx.closure_generator_spans.contains(&expr.span),
+        expr,
+    );
     if let Some(display) = ctx.peek_closure_display_name(&name) {
         super::scalar_param_guards::register_closure_param_lines(&display, expr.span);
     }

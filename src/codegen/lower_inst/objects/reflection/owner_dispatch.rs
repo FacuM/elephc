@@ -11,6 +11,9 @@ use super::*;
 
 /// Returns true for reflection owner classes that need metadata-aware construction.
 pub(in crate::codegen::lower_inst::objects) fn is_reflection_owner_class(class_name: &str) -> bool {
+    if crate::reflection_prelude::active() {
+        return false;
+    }
     matches!(
         class_name,
         "ReflectionClass"
@@ -33,6 +36,9 @@ pub(in crate::codegen::lower_inst::objects) fn reflection_owner_base_class(
     ctx: &FunctionContext<'_>,
     class_name: &str,
 ) -> Option<String> {
+    if crate::reflection_prelude::active() {
+        return None;
+    }
     let mut current = class_name.trim_start_matches('\\');
     for _ in 0..=ctx.module.class_infos.len() {
         if is_reflection_owner_class(current) {
