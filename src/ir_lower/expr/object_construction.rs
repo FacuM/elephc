@@ -765,7 +765,8 @@ pub(super) fn lower_planned_guarded_static_new(
 ///
 /// The late-bound opcode passes one operand per argument expression, so it would hand the array
 /// itself to the constructor. Each class of `fallback`'s subtree binds the elements to its own
-/// constructor instead, as `new B(...$args)` does.
+/// constructor instead, as `new B(...$args)` does. A constructor with a variadic always takes this
+/// path: whatever its lowering is, the unpacked array is not one element of the collector.
 fn lower_unpacked_static_new(
     ctx: &mut LoweringContext<'_, '_>,
     class_name: LoweredValue,
@@ -779,7 +780,8 @@ fn lower_unpacked_static_new(
     let mut candidates = ctx.classes.iter()
         .filter(|(name, info)| !info.is_abstract && class_extends_class(ctx, name, fallback))
         .filter(|(name, _)| constructor_signature(ctx, &Name::from(name.to_string()))
-            .is_some_and(|sig| super::dynamic_spreads::binds_user_call_at_run_time(ctx, sig, args)))
+            .is_some_and(|sig| super::dynamic_spreads::collects_source_variadic(sig)
+                || super::dynamic_spreads::binds_user_call_at_run_time(ctx, sig, args)))
         // An inaccessible constructor keeps the generic dispatch, which refuses the call.
         .filter(|(name, _)| super::dynamic_constructors::dynamic_new_constructor_is_accessible(ctx, name))
         .map(|(name, _)| name.clone())

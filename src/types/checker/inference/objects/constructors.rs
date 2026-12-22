@@ -108,6 +108,11 @@ impl Checker {
             self.validate_reflection_owner_constructor(&class_name, args, expr, env)?;
             return Ok(PhpType::Object(class_name));
         }
+        let constructor_class = crate::types::constructor_owner(&self.classes, class_name.as_str())
+            .map(|(owner_name, _)| owner_name.to_string());
+        if let Some(owner_name) = constructor_class {
+            self.prepare_method_for_keyed_variadic_tail(&owner_name, "__construct", args, env);
+        }
         if let Some(class_info) = self.classes.get(class_name.as_str()) {
             if class_info.is_abstract {
                 return Err(CompileError::new(
