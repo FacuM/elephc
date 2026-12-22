@@ -159,8 +159,14 @@ pub(super) fn lower_static_var(ctx: &mut LoweringContext<'_, '_>, name: &str, in
     let value = lower_expr(ctx, init);
     // The initializer runs once; subsequent calls may enter with an object or another value.
     // A null initializer therefore requires boxed persistent storage and no null-only flow fact.
+    // An empty array says nothing about what later calls find in the slot either: a write in one
+    // call decides the key and element types a read placed before it sees in the next.
     let initialized_type = ctx.builder.value_php_type(value.value);
-    let storage_type = if initialized_type == PhpType::Void { PhpType::Mixed } else { initialized_type };
+    let storage_type = match &initialized_type {
+        PhpType::Void => PhpType::Mixed,
+        PhpType::Array(element) if **element == PhpType::Never => PhpType::Mixed,
+        _ => initialized_type,
+    };
     let slot = ctx.declare_local_with_kind(name, storage_type.clone(), LocalKind::StaticLocal);
     ctx.builder.emit_with_effects(
         Op::InitStaticLocal,

@@ -1589,7 +1589,9 @@ pub(super) fn dynamic_property_get_result_type(
         return property_get_result_type(ctx, object, name, Op::DynamicPropGet, expr);
     }
     let object_ty = ctx.builder.value_php_type(object);
-    if matches!(object_ty.codegen_repr(), PhpType::Mixed | PhpType::Union(_)) {
+    if matches!(object_ty.codegen_repr(), PhpType::Mixed | PhpType::Union(_))
+        || is_opaque_property_object(ctx, &object_ty)
+    {
         return PhpType::Mixed;
     }
     let Some((class_name, nullable)) = singular_object_class(&object_ty) else {

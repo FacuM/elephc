@@ -411,3 +411,23 @@ var_dump($counter->n);
         "object(Plain)#1 (2) {\n  [\"id\"]=>\n  string(1) \"7\"\n  [\"untouched\"]=>\n  NULL\n}\narray(1) {\n  [0]=>\n  int(1)\n}\nstring(5) \"hello\"\n"
     );
 }
+
+/// A runtime name on a receiver declared `object` reaches declared slots and dynamic entries, for
+/// reads and writes alike: the declared type names no class layout to select a slot from.
+#[test]
+fn test_object_typed_receiver_reads_and_writes_runtime_property_names() {
+    let out = compile_and_run_with_heap_debug(r#"<?php
+class ObjectTypedReceiver { public $a = 1; public string $s = "x"; }
+function writeName(object $o, string $n, mixed $v): void { $o->$n = $v; }
+function readName(object $o, string $n): mixed { return $o->$n; }
+$p = new ObjectTypedReceiver;
+writeName($p, 'a', $argc + 4);
+writeName($p, 's', 'y' . $argc);
+$q = new stdClass;
+writeName($q, 'z', [$argc]);
+var_dump(readName($p, 'a'), readName($p, 's'), readName($q, 'z'));
+"#);
+    assert!(out.success, "stdout={} stderr={}", out.stdout, out.stderr);
+    assert_eq!(out.stdout, "int(5)\nstring(2) \"y1\"\narray(1) {\n  [0]=>\n  int(1)\n}\n");
+    assert!(out.stderr.contains("HEAP DEBUG: leak summary: clean"), "{}", out.stderr);
+}

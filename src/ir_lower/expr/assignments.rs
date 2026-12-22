@@ -712,6 +712,8 @@ fn lower_dynamic_property_assign_with_values(
     } else { property };
     receiver.narrow_for_dynamic_assignment(ctx, property, value, span);
     let object = receiver.value;
+    let boxed_receiver = boxed_classless_receiver(ctx, object, span);
+    let object = boxed_receiver.unwrap_or(object);
     // The NAME is only known at run time, so a statically known receiver can still land this
     // value on any slot in its runtime-class subtree. Typed or representation-incompatible
     // slots need the boxed runtime guard. An all-untyped subtree whose refined slots already
@@ -732,7 +734,7 @@ fn lower_dynamic_property_assign_with_values(
     // exactly once, which is the contract call lowering already applies.
     let pins = crate::ir_lower::expr::pin_in_flight_owners(
         ctx,
-        &[property.value, value.value],
+        &[property.value, value.value, object.value],
         span,
     );
     // Runtime names can select either a consuming Mixed slot or a scalar slot that only reads
@@ -754,6 +756,9 @@ fn lower_dynamic_property_assign_with_values(
         );
     }
     crate::ir_lower::expr::unpin_in_flight_owners(ctx, pins, span);
+    if let Some(boxed) = boxed_receiver {
+        crate::ir_lower::ownership::release_if_owned(ctx, boxed, Some(span));
+    }
     if owns_value { crate::ir_lower::ownership::release_if_owned(ctx, value, Some(span)); }
     if let Some(owner) = property_owner {
         retire_owned_call_operand(ctx, owner, span);
@@ -761,6 +766,24 @@ fn lower_dynamic_property_assign_with_values(
         crate::ir_lower::ownership::release_if_owned(ctx, property, Some(span));
     }
     receiver.finish(ctx, span);
+}
+
+/// Boxes a receiver whose static type names no class (`object`, or an interface).
+///
+/// Without a class layout the backend can only select the slot from the runtime class, which is
+/// the boxed-receiver path. The box holds its own reference; the caller releases it.
+fn boxed_classless_receiver(
+    ctx: &mut LoweringContext<'_, '_>,
+    object: LoweredValue,
+    span: Span,
+) -> Option<LoweredValue> {
+    let ty = ctx.builder.value_php_type(object.value);
+    if !super::property_access::is_opaque_property_object(ctx, &ty) {
+        return None;
+    }
+    let borrowed = ctx.emit_value(Op::Borrow, vec![object.value], None, ty, Op::Borrow.default_effects(), Some(span));
+    ctx.builder.set_value_ownership(borrowed.value, Ownership::Borrowed);
+    Some(ctx.box_value_as_mixed(borrowed, PhpType::Mixed, Some(span)))
 }
 
 /// Returns whether a runtime-name write needs a boxed value for a reachable fixed slot.

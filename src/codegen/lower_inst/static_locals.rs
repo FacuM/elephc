@@ -158,7 +158,13 @@ pub(super) fn lower_init_static_local(ctx: &mut FunctionContext<'_>, inst: &Inst
         } else {
             loaded_ty.clone()
         };
-        crate::codegen::emit_box_current_value_as_mixed(ctx.emitter, &box_ty);
+        // The slot takes over an owned initializer, as it does when both sides agree on the
+        // type; a second reference would make the first write copy the container.
+        if ctx.value_ownership(value)?.may_require_release() {
+            crate::codegen::emit_box_current_owned_value_as_mixed(ctx.emitter, &box_ty);
+        } else {
+            crate::codegen::emit_box_current_value_as_mixed(ctx.emitter, &box_ty);
+        }
     }
     let store_ty = slot.php_type.codegen_repr();
     abi::emit_store_result_to_symbol(ctx.emitter, &slot.symbol, &store_ty, false);
@@ -261,14 +267,22 @@ fn static_local_value_type_matches(value_ty: &PhpType, slot_ty: &PhpType) -> boo
         return true;
     }
     // PHP coercive mode: Mixed (from checked arithmetic) can be narrowed to Int,
-    // and Int/Bool/Void/Float can be boxed to Mixed for init.
+    // and scalars, strings, objects and containers are boxed for a slot a later write widened.
     if matches!(slot_ty, PhpType::Int) && matches!(value_ty, PhpType::Mixed) {
         return true;
     }
     if matches!(slot_ty, PhpType::Mixed)
         && matches!(
             value_ty,
-            PhpType::Int | PhpType::Bool | PhpType::Void | PhpType::Float | PhpType::Pointer(_) | PhpType::Object(_)
+            PhpType::Int
+                | PhpType::Bool
+                | PhpType::Void
+                | PhpType::Float
+                | PhpType::Str
+                | PhpType::Pointer(_)
+                | PhpType::Object(_)
+                | PhpType::Array(_)
+                | PhpType::AssocArray { .. }
         )
     {
         return true;
