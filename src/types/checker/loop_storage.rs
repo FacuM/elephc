@@ -864,7 +864,8 @@ pub(crate) fn loop_assigned_local_names(
         .collect()
 }
 
-/// Returns every local a loop may assign the literal `null` on some iteration.
+/// Returns every local a loop may assign the literal `null`, or a value `may_be_null` accepts, on
+/// some iteration.
 ///
 /// EIR lowering uses it beside [`loop_assigned_local_names`] for the opposite entry shape: a
 /// local that enters holding a raw scalar while the body may store `null`
@@ -875,6 +876,7 @@ pub(crate) fn loop_null_assigned_local_names(
     condition: Option<&Expr>,
     body: &[Stmt],
     update: Option<&Stmt>,
+    may_be_null: &dyn Fn(&Expr) -> bool,
 ) -> HashSet<String> {
     let mut assignments = LoopWrites::default();
     if let Some(condition) = condition {
@@ -888,7 +890,7 @@ pub(crate) fn loop_null_assigned_local_names(
         .values
         .into_iter()
         .filter(|(_, value)| match value {
-            AssignedValue::Expr(expr) => matches!(expr.kind, ExprKind::Null),
+            AssignedValue::Expr(expr) => matches!(expr.kind, ExprKind::Null) || may_be_null(expr),
             AssignedValue::Known(ty) => ty.codegen_repr() == PhpType::Void,
             AssignedValue::Opaque | AssignedValue::Increment(_) => false,
         })

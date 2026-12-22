@@ -284,6 +284,7 @@ fn check_assign_value_type(
     {
         ty = checker.normalize_union_type(vec![ty, PhpType::Void]);
     }
+    let may_store_null = checker.stored_value_may_be_null(value, &ty, env);
     update_reflection_class_assignment_metadata(checker, name, reflection_class_target);
     let previous_view = env.get(name).cloned();
     let previous_storage = checker.guarded_union_types.get(name).cloned();
@@ -399,6 +400,10 @@ fn check_assign_value_type(
         // has already consulted the guard view, which is why this runs after it and not before.
         checker.record_store_over_flow_narrowing(name);
         checker.record_finally_assignment_type(value, &ty);
+        // A declared scalar local converts or rejects `null` at the store, as `ty` now says.
+        if may_store_null && crate::types::checker::type_may_be_null(&ty) {
+            checker.record_null_store(name);
+        }
     }
     merged.map(|()| ty)
 }
@@ -1769,6 +1774,27 @@ pub(super) fn check_list_unpack(
             ));
         }
     };
+    // The items of a literal source are judged one by one: `[$a, $b] = [$b, $a + $b]` stores no
+    // null although the literal's joined element type is `mixed`.
+    let null_targets: Vec<&String> = vars
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| match &value.kind {
+            ExprKind::ArrayLiteral(items)
+                if !items.iter().any(|item| matches!(item.kind, ExprKind::Spread(_))) =>
+            {
+                items.get(*index).is_none_or(|item| {
+                    let item_ty = checker.infer_type(item, env).unwrap_or(PhpType::Mixed);
+                    checker.stored_value_may_be_null(item, &item_ty, env)
+                })
+            }
+            _ => crate::types::checker::type_may_be_null(&unpack_ty),
+        })
+        .map(|(_, var)| var)
+        .collect();
+    for var in null_targets {
+        checker.record_null_store(var);
+    }
     for var in vars {
         checker.record_loop_binding_end(var);
         checker.invalidate_local_flow_narrowing(var, env);
