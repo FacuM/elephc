@@ -5369,7 +5369,7 @@ try {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "closure scope is not rebound at run time"]
+    #[ignore = "Closure::fromCallable() does not reach __callStatic() for a run-time callable"]
 fn test_php_src_reflection_reflectionfunction_getclosurecalledclass() {
     let out = run_case(r#"<?php
 class A {
@@ -6010,7 +6010,7 @@ var_dump((new ReflectionGenerator($gen))->getTrace());
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "a function cannot capture an undefined variable by reference"]
+    #[ignore = "a generator's dump has no function entry and its closure takes no object number"]
 fn test_php_src_reflection_reflectiongenerator_in_generator() {
     let out = run_case(r#"<?php
 
@@ -10189,7 +10189,7 @@ var_dump(ReflectionReference::fromArrayElement($b[0], 0));
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reference slots in arrays are not marked or shared as in the engine"]
+    #[ignore = "a local first assigned inside try cannot change its array type afterwards"]
 fn test_php_src_reflection_reflectionreference_errors() {
     let out = run_case(r#"<?php
 
@@ -14918,7 +14918,7 @@ check_params(ReflectionMethod::createFromMethodName('test::method'));
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "property_exists() needs a literal name"]
+    #[ignore = "a static method cannot be called through -> on a mixed value"]
 fn test_php_src_reflection_property_exists() {
     let out = run_case(r#"<?php
 
