@@ -2255,7 +2255,16 @@ fn decl_class_reflectionfunctionabstract() -> Stmt {
                         None,
                     ),
                     s_assign("object", e_call("__elephc_refl_closure_this", vec![e_this_prop("__closure")])),
-                    s_return(e_ternary(e_binop(e_var("object"), BinOp::StrictEq, e_null()), e_method_call(e_this(), "getClosureScopeClass", vec![]), e_call("__elephc_refl_make_class", vec![e_call("get_class", vec![e_var("object")])]))),
+                    s_if(
+                        e_binop(e_var("object"), BinOp::StrictNotEq, e_null()),
+                        vec![
+                            s_return(e_call("__elephc_refl_make_class", vec![e_call("get_class", vec![e_var("object")])])),
+                        ],
+                        vec![],
+                        None,
+                    ),
+                    s_assign("called", e_call("__elephc_refl_closure_part", vec![e_this_prop("__closure"), e_neg(e_int(3))])),
+                    s_return(e_ternary(e_binop(e_call("is_string", vec![e_var("called")]), BinOp::And, e_binop(e_call("__elephc_refl_class", vec![e_var("called")]), BinOp::StrictNotEq, e_null())), e_call("__elephc_refl_make_class", vec![e_var("called")]), e_method_call(e_this(), "getClosureScopeClass", vec![]))),
                 ]),
         )
         .method(
@@ -5047,6 +5056,43 @@ fn decl_fn_elephc_refl_has_dynamic() -> Stmt {
         .returns(TypeExpr::Bool)
         .body(vec![
             s_return(e_call("array_key_exists", vec![e_var("name"), e_call("__elephc_refl_dynamic", vec![e_var("object")])])),
+        ])
+        .build()
+}
+
+/// `__elephc_refl_property_exists` — transcribed from the PHP form.
+fn decl_fn_elephc_refl_property_exists() -> Stmt {
+    function("__elephc_refl_property_exists")
+        .param("object_or_class", t_mixed())
+        .param("property", TypeExpr::Str)
+        .returns(TypeExpr::Bool)
+        .body(vec![
+            s_if(
+                e_binop(e_not(e_call("is_object", vec![e_var("object_or_class")])), BinOp::And, e_not(e_call("is_string", vec![e_var("object_or_class")]))),
+                vec![
+                    s_throw(e_new("TypeError", vec![e_binop(e_binop(e_str("property_exists(): Argument #1 ($object_or_class) must be of type object|string, "), BinOp::Concat, e_call("get_debug_type", vec![e_var("object_or_class")])), BinOp::Concat, e_str(" given"))])),
+                ],
+                vec![],
+                None,
+            ),
+            s_assign("class", e_call("__elephc_refl_class", vec![e_ternary(e_call("is_object", vec![e_var("object_or_class")]), e_call("get_class", vec![e_var("object_or_class")]), e_var("object_or_class"))])),
+            s_if(
+                e_binop(e_var("class"), BinOp::StrictNotEq, e_null()),
+                vec![
+                    s_assign("entry", e_null_coalesce(e_index(e_call("__elephc_refl_properties", vec![e_var("class")]), e_var("property")), e_null())),
+                    s_if(
+                        e_binop(e_binop(e_var("entry"), BinOp::StrictNotEq, e_null()), BinOp::And, e_binop(e_binop(e_index(e_var("entry"), e_int(0)), BinOp::StrictEq, e_index(e_var("class"), e_str("n"))), BinOp::Or, e_not(e_binop(e_index(e_index(e_index(e_call("__elephc_refl_class", vec![e_index(e_var("entry"), e_int(0))]), e_str("p")), e_index(e_var("entry"), e_int(1))), e_str("flags")), BinOp::BitAnd, e_int(4))))),
+                        vec![
+                            s_return(e_bool(true)),
+                        ],
+                        vec![],
+                        None,
+                    ),
+                ],
+                vec![],
+                None,
+            ),
+            s_return(e_binop(e_call("is_object", vec![e_var("object_or_class")]), BinOp::And, e_call("__elephc_refl_has_dynamic", vec![e_var("object_or_class"), e_var("property")]))),
         ])
         .build()
 }
@@ -8130,6 +8176,7 @@ pub(crate) fn declarations() -> Program {
             decl_class_reflectionproperty(),
             decl_fn_elephc_refl_read_dynamic(),
             decl_fn_elephc_refl_has_dynamic(),
+            decl_fn_elephc_refl_property_exists(),
             decl_fn_elephc_refl_dynamic(),
             decl_stmt_bootstrap_1(),
             decl_fn_elephc_refl_constant_value(),

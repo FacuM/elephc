@@ -546,3 +546,55 @@ echo $y, "|", $z, "|", $b['k'];
     );
     assert_eq!(out, "1|2|1|9|9");
 }
+
+/// Verifies `[&$a[$k]]` and `$b[$k] = &$a[$j]` share the element of a local array, and that no
+/// compiler temporary keeps the reference alive.
+#[test]
+fn test_array_literal_references_local_elements() {
+    let out = compile_and_run_with_heap_debug(
+        r#"<?php
+$a = [0, 1, 2]; $b = [&$a[2], 'k' => &$a[0]]; $b[0] = 9; $b['k'] = 7; print_r($a); unset($a); var_dump($b);
+function f(array &$x) { return [&$x['new']]; }
+$d = []; $e = f($d); $e[0] = 'n'; var_dump($d);
+$g = ['z' => 1]; $h = []; $h['q'] = &$g['z']; $h['q'] = 2; echo $g['z'], "\n";
+$n = [[1, 2], [3]]; foreach ([0, 1] as $i) { $c = [$i => [&$n[$i][0]]]; $c[$i][0] = "v$i"; } print_r($n);
+"#,
+    );
+    assert!(out.success, "{}", out.stderr);
+    assert_eq!(
+        out.stdout,
+        r#"Array
+(
+    [0] => 7
+    [1] => 1
+    [2] => 9
+)
+array(2) {
+  [0]=>
+  int(9)
+  ["k"]=>
+  int(7)
+}
+array(1) {
+  ["new"]=>
+  &string(1) "n"
+}
+2
+Array
+(
+    [0] => Array
+        (
+            [0] => v0
+            [1] => 2
+        )
+
+    [1] => Array
+        (
+            [0] => v1
+        )
+
+)
+"#
+    );
+    assert!(out.stderr.contains("HEAP DEBUG: leak summary: clean"), "{}", out.stderr);
+}

@@ -354,6 +354,10 @@ class Q extends P { function __construct() {} } $q = new Q; $f = $c->bindTo($q, 
 $r = new ReflectionFunction($f); var_dump($r->getClosureScopeClass()->name, $r->getClosureThis() === $q, $r->getNumberOfParameters());
 var_dump(get_class($r->getParameters()[0]->getDeclaringFunction()), $r->getParameters()[0]->getDeclaringClass()->name);
 echo $r->getParameters()[1]->getDeclaringFunction()->getNumberOfRequiredParameters(), "\n";
+class R { public $a = 1; private $b = 2; static function make() { return static::class; } } class T2 extends R { protected $c = 3; }
+$o = new T2;
+foreach ([$o, 'T2', 'R', 'Nope'] as $target) foreach (['a', 'b', 'c', 'zz'] as $p) echo property_exists($target, $p) ? 1 : 0;
+$name = ['T2', 'make']; echo "\n", (new ReflectionFunction(Closure::fromCallable($name)))->getClosureCalledClass()->name, "\n";
 "##,
     );
     assert_eq!(
@@ -372,6 +376,8 @@ int(2)
 string(16) "ReflectionMethod"
 string(1) "Q"
 1
+1010101011000000
+T2
 "##
     );
 }

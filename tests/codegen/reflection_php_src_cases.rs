@@ -10125,8 +10125,7 @@ var_dump($rp->getValue());
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reference slots in arrays are not marked or shared as in the engine"]
-fn test_php_src_reflection_reflectionreference() {
+    fn test_php_src_reflection_reflectionreference() {
     let out = run_case(r#"<?php
 
 $ary = [0, 1, 2, 3];
