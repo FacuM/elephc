@@ -2206,7 +2206,7 @@ fn declared_scalar_from_type_expr(annotation: &crate::parser::ast::TypeExpr) -> 
         TypeExpr::Int => PhpType::Int,
         TypeExpr::Float => PhpType::Float,
         TypeExpr::Str => PhpType::Str,
-        TypeExpr::Bool => PhpType::Bool,
+        TypeExpr::Bool | TypeExpr::True => PhpType::Bool,
         TypeExpr::False => PhpType::False,
         TypeExpr::Void => PhpType::Void,
         TypeExpr::Nullable(inner) => {

@@ -143,6 +143,7 @@ pub(super) fn lower_new_object(
         &php_type,
         expr.span,
     );
+    let handle = reserve_object_handle(ctx, args, expr.span);
     let reference_property_guard_mark = ctx.reference_property_guards.len();
     begin_call_argument_evaluation(ctx);
     ctx.call_argument_evaluation_scopes
@@ -182,6 +183,7 @@ pub(super) fn lower_new_object(
     );
     ctx.invalidate_callable_ref_argument_locals(sig.as_ref(), &operands);
     let data = ctx.intern_class_name(class_name.as_str());
+    return_object_handle(ctx, handle, expr.span);
     let object = ctx.emit_value(
         Op::ObjectNew,
         operands.clone(),
@@ -210,6 +212,43 @@ pub(super) fn lower_new_object(
         super::ref_place_args::finish_ref_place_rewrite(ctx, rewrite, expr.span);
     }
     take_prepublished_call_result(ctx, result_staging, object, expr.span)
+}
+
+/// Returns whether evaluating a constructor argument visibly takes an object number.
+///
+/// Calls are left out: most return scalars, and a reservation costs two runtime calls.
+fn creates_object(arg: &Expr) -> bool {
+    match &arg.kind {
+        ExprKind::NewObject { .. }
+        | ExprKind::NewDynamic { .. }
+        | ExprKind::NewDynamicObject { .. }
+        | ExprKind::NewScopedObject { .. }
+        | ExprKind::Closure { .. }
+        | ExprKind::FirstClassCallable(_)
+        | ExprKind::Clone(_) => true,
+        ExprKind::NamedArg { value, .. } => creates_object(value),
+        _ => false,
+    }
+}
+
+/// Numbers the object of a `new` before its arguments run, when one of them takes a number itself.
+///
+/// An argument that throws keeps this number out of the pool: later objects count from the next.
+pub(super) fn reserve_object_handle(ctx: &mut LoweringContext<'_, '_>, args: &[Expr], span: Span) -> Option<LoweredValue> {
+    let op = crate::ir::CoreBuiltinOp::ReserveObjectHandle;
+    let selector = Some(Immediate::I64(op.as_i64()));
+    args.iter()
+        .any(creates_object)
+        .then(|| ctx.emit_value(Op::CoreBuiltin, Vec::new(), selector, PhpType::Int, op.effects(), Some(span)))
+}
+
+/// Gives a reserved number to the allocation that follows immediately.
+pub(super) fn return_object_handle(ctx: &mut LoweringContext<'_, '_>, handle: Option<LoweredValue>, span: Span) {
+    if let Some(handle) = handle {
+        let op = crate::ir::CoreBuiltinOp::ReturnObjectHandle;
+        let selector = Some(Immediate::I64(op.as_i64()));
+        ctx.emit_void(Op::CoreBuiltin, vec![handle.value], selector, op.effects(), Some(span));
+    }
 }
 
 /// Returns whether a resolved class name is `Random\Engine\Mt19937` or inherits from it.
@@ -655,6 +694,7 @@ pub(super) fn lower_new_dynamic_generic(
     args: &[Expr],
     expr: &Expr,
 ) -> LoweredValue {
+    let handle = reserve_object_handle(ctx, args, expr.span);
     let mut operands = vec![name_value.value];
     let uses_runtime_arg_container =
         args.iter().any(is_spread_arg) || crate::types::call_args::has_named_args(args);
@@ -684,6 +724,7 @@ pub(super) fn lower_new_dynamic_generic(
     // Arguments are fully evaluated above; a nested construction cannot overwrite the
     // published strictness before this constructor runs.
     publish_call_strictness(ctx, expr.span);
+    return_object_handle(ctx, handle, expr.span);
     let result = ctx.emit_value(
         Op::DynamicObjectNewMixed,
         operands,
@@ -727,19 +768,23 @@ pub(super) fn lower_new_dynamic_object(
     ) {
         return value;
     }
+    let handle = reserve_object_handle(ctx, args, expr.span);
     let mut operands = vec![class_name.value];
     operands.extend(lower_args(ctx, args));
     publish_call_strictness(ctx, expr.span);
+    return_object_handle(ctx, handle, expr.span);
     let name = format!("{}|{}", fallback_class.as_str(), required_parent.as_str());
     let data = ctx.intern_class_name(&name);
-    ctx.emit_value(
+    let object = ctx.emit_value(
         Op::DynamicObjectNew,
-        operands,
+        operands.clone(),
         Some(Immediate::Data(data)),
         PhpType::Object(fallback_class.as_str().to_string()),
         Op::DynamicObjectNew.default_effects(),
         Some(expr.span),
-    )
+    );
+    release_owned_call_arg_temporaries(ctx, &operands[1..], None, &ReturnArgAlias::None, expr.span);
+    object
 }
 
 /// Reuses fixed-class argument binding for late-bound constructors with hidden collectors.

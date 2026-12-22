@@ -963,6 +963,14 @@ pub enum CoreBuiltinOp {
     ///
     /// Operands: the boxed coroutine and a selector `__rt_coroutine_part` documents.
     CoroutinePart = 40,
+    /// Takes the next object number out of the pool, for an object allocated after other values.
+    ///
+    /// `new` numbers its object before it evaluates the constructor arguments.
+    ReserveObjectHandle = 41,
+    /// Puts a reserved number back on top of the pool, where the next allocation takes it.
+    ///
+    /// Operand: the number `ReserveObjectHandle` returned.
+    ReturnObjectHandle = 42,
 }
 
 impl CoreBuiltinOp {
@@ -1007,6 +1015,8 @@ impl CoreBuiltinOp {
             | Self::AssertCallbackRefuse
             | Self::AssertCallbackSettle
             | Self::EchoIfFlagSet
+            | Self::ReserveObjectHandle
+            | Self::ReturnObjectHandle
             | Self::ArrayReferenceId => BuiltinResultOwnership::NonHeap,
         }
     }
@@ -1060,6 +1070,8 @@ impl CoreBuiltinOp {
             38 => Some(Self::ClosurePart),
             39 => Some(Self::CoroutineBacktrace),
             40 => Some(Self::CoroutinePart),
+            41 => Some(Self::ReserveObjectHandle),
+            42 => Some(Self::ReturnObjectHandle),
             _ => None,
         }
     }
@@ -1102,8 +1114,9 @@ impl CoreBuiltinOp {
             | Self::DiagnosticCallerFile
             | Self::DeprecatedOnceBegin
             | Self::AssertCallbackTake
+            | Self::ReserveObjectHandle
             | Self::AssertCallbackSettle => 0,
-            Self::PublishCallStrictness => 1,
+            Self::PublishCallStrictness | Self::ReturnObjectHandle => 1,
             Self::GetDefinedFunctions => 1,
             Self::EchoIfFlagSet => 3,
         }
@@ -1127,7 +1140,7 @@ impl CoreBuiltinOp {
             // Like `echo`: a hosted output handler can throw.
             Self::EchoIfFlagSet => Effects::from_bits_retain(E::OUTPUT.bits() | E::MAY_THROW.bits()),
             Self::CallStrictTypes | Self::DiagnosticCallerFile => E::READS_GLOBAL,
-            Self::DeprecatedOnceBegin => {
+            Self::DeprecatedOnceBegin | Self::ReserveObjectHandle | Self::ReturnObjectHandle => {
                 Effects::from_bits_retain(E::READS_GLOBAL.bits() | E::WRITES_GLOBAL.bits())
             }
             Self::GetDefinedConstants

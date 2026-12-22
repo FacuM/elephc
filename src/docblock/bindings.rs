@@ -25,6 +25,8 @@ use super::{parse_block, DocBlock};
 thread_local! {
     /// Raw docblock text keyed by `(source id, line, column)` of its declaration.
     static RAW_DOC_COMMENTS: RefCell<HashMap<(u32, u32, u32), String>> = RefCell::new(HashMap::new());
+    /// Predefined constants the lexer replaced by their value, keyed like the docblocks.
+    static NAMED_CONSTANTS: RefCell<HashMap<(u32, u32, u32), &'static str>> = RefCell::new(HashMap::new());
 }
 
 /// One physical file's annotated and raw docblock positions.
@@ -34,11 +36,26 @@ pub(super) struct CollectedDocBlocks {
     /// Every docblock's raw text keyed by declaration position, before source identity is
     /// attached by the caller (which owns the AST's source identity).
     pub raw: Vec<((u32, u32), String)>,
+    /// Every predefined constant the lexer replaces by its value, keyed by position.
+    pub constants: Vec<((u32, u32), &'static str)>,
 }
 
-/// Clears the raw doc-comment registry at the start of one compilation.
+/// Clears the raw doc-comment and named-constant registries at the start of one compilation.
 pub fn reset_raw_doc_comments() {
     RAW_DOC_COMMENTS.with(|comments| comments.borrow_mut().clear());
+    NAMED_CONSTANTS.with(|constants| constants.borrow_mut().clear());
+}
+
+/// Publishes one file's named constants under the source identity its AST spans carry.
+pub(super) fn register_named_constants(source_id: u32, constants: Vec<((u32, u32), &'static str)>) {
+    NAMED_CONSTANTS.with(|known| {
+        known.borrow_mut().extend(constants.into_iter().map(|((line, col), name)| ((source_id, line, col), name)));
+    });
+}
+
+/// Returns the predefined constant written at `span`, whose expression only holds the value.
+pub(crate) fn named_constant(span: Span) -> Option<&'static str> {
+    NAMED_CONSTANTS.with(|known| known.borrow().get(&(span.source_id(), span.line, span.col)).copied())
 }
 
 /// Publishes one file's raw docblocks under the source identity its AST spans carry.
@@ -84,7 +101,7 @@ pub(super) fn collect(source: &str) -> CollectedDocBlocks {
     let mut blocks = HashMap::new();
     let mut raw = Vec::new();
     let Ok(tokens) = tokenize(source).or_else(|_| tokenize_with_mode(source, SourceMode::Lfc)) else {
-        return CollectedDocBlocks { blocks, raw };
+        return CollectedDocBlocks { blocks, raw, constants: Vec::new() };
     };
     let mut lines = Vec::new();
     let mut offset = 0;
@@ -188,7 +205,20 @@ pub(super) fn collect(source: &str) -> CollectedDocBlocks {
             ));
         }
     }
-    CollectedDocBlocks { blocks, raw }
+    let constants = tokens
+        .iter()
+        .enumerate()
+        .filter_map(|(index, (token, meta))| {
+            // The expression of a fully qualified name starts at its `\`.
+            let start = match index.checked_sub(1).map(|before| &tokens[before]) {
+                Some((Token::Backslash, meta)) => meta.span,
+                _ => meta.span,
+            };
+            let name = token.constant_name().filter(|name| !name.starts_with("__"))?;
+            Some(((start.line, start.col), name))
+        })
+        .collect();
+    CollectedDocBlocks { blocks, raw, constants }
 }
 
 /// Converts the lexer's character coordinates to a byte offset in the original source.

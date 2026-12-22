@@ -188,6 +188,11 @@ pub(super) fn lower_static_method_call_bound(
     if let Some(value) = super::object_construction::lower_refused_engine_call(ctx, None, args, expr, PhpType::Mixed) {
         return value;
     }
+    if let Some(access) = crate::types::parent_hooks::plain_parent_access(
+        ctx.classes, ctx.current_class.as_deref(), receiver, method, args, expr.span,
+    ) {
+        return lower_expr(ctx, &access);
+    }
     // `Closure::bind($closure, $newThis [, $scope])` is the static form of bindTo.
     if let StaticReceiver::Named(name) = receiver {
         if reflection_method_receiver(ctx, name.as_str())

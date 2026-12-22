@@ -801,7 +801,7 @@ fn parse_atomic_type_expr(
         }
         // Preserve `false` as a literal subtype so `$x === false` can remove only the false
         // member from `T|false` without incorrectly removing a full `bool` member. Its runtime
-        // representation remains identical to bool. `true` is conservatively widened to bool.
+        // representation remains identical to bool, as is that of `true`.
         Some(Token::False) => {
             *pos += 1;
             Ok(TypeExpr::False)
@@ -812,7 +812,7 @@ fn parse_atomic_type_expr(
             if crate::syntax::parser::runtime_fragment() {
                 Ok(TypeExpr::Named(Name::unqualified(name)))
             } else {
-                Ok(TypeExpr::Bool)
+                Ok(TypeExpr::True)
             }
         }
         // `self`, `static`, and `parent` are relative class types. They are kept symbolic here

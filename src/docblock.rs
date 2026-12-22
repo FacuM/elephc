@@ -29,7 +29,7 @@
 
 mod bindings;
 pub use bindings::reset_raw_doc_comments;
-pub(crate) use bindings::raw_doc_comment;
+pub(crate) use bindings::{named_constant, raw_doc_comment};
 mod members;
 
 use std::collections::HashMap;
@@ -99,6 +99,7 @@ pub fn apply(program: Program, source: &str) -> Program {
     let collected = bindings::collect(source);
     if let Some(source_id) = program_source_id(&program) {
         bindings::register_raw_doc_comments(source_id, collected.raw);
+        bindings::register_named_constants(source_id, collected.constants);
     }
     if collected.blocks.is_empty() {
         return program;

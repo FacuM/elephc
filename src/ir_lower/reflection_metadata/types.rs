@@ -111,6 +111,7 @@ fn collect(ty: &TypeExpr, classes: &mut Vec<String>, words: &mut Vec<&'static st
         TypeExpr::Float => words.push("float"),
         TypeExpr::Bool => words.push("bool"),
         TypeExpr::False => words.push("false"),
+        TypeExpr::True => words.push("true"),
         TypeExpr::Str => words.push("string"),
         TypeExpr::Void => words.push("void"),
         TypeExpr::Never => words.push("never"),
@@ -131,7 +132,7 @@ fn collect(ty: &TypeExpr, classes: &mut Vec<String>, words: &mut Vec<&'static st
             {
                 Some(word) => words.push(word),
                 None if matches!(folded.as_str(), "self" | "parent") => push_class(classes, folded),
-                None => push_class(classes, text.to_string()),
+                None => push_class(classes, name.written()),
             }
         }
         TypeExpr::Nullable(inner) => {

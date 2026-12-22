@@ -184,6 +184,8 @@ pub enum TypeExpr {
     Bool,
     /// PHP's literal `false` type, kept distinct from `bool` for flow narrowing.
     False,
+    /// PHP's literal `true` type, stored and checked as `bool` but reported by its own name.
+    True,
     Str,
     Void,
     Never,
@@ -345,6 +347,7 @@ impl TypeExpr {
             | TypeExpr::Float
             | TypeExpr::Bool
             | TypeExpr::False
+            | TypeExpr::True
             | TypeExpr::Str
             | TypeExpr::Void
             | TypeExpr::Never

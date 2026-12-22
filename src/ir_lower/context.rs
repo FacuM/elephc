@@ -1206,7 +1206,8 @@ impl<'m, 'f> LoweringContext<'m, 'f> {
             .flatten();
         let context = if let Some(enclosing) = enclosing_closure {
             enclosing
-        } else if self.in_main {
+        } else if self.in_main || crate::ir_lower::reflection_metadata::is_generated(&self.php_owner_name()) {
+            // A constant expression such as an attribute argument belongs to its file.
             self.source_path.clone().unwrap_or_else(|| "unknown".to_string())
         } else {
             format!("{}()", self.php_owner_name())
@@ -7044,7 +7045,7 @@ pub(crate) fn type_expr_to_php_type(type_expr: &TypeExpr) -> PhpType {
         TypeExpr::CallableSig { .. } => PhpType::Callable,
         TypeExpr::Int => PhpType::Int,
         TypeExpr::Float => PhpType::Float,
-        TypeExpr::Bool => PhpType::Bool,
+        TypeExpr::Bool | TypeExpr::True => PhpType::Bool,
         TypeExpr::False => PhpType::False,
         TypeExpr::Str => PhpType::Str,
         TypeExpr::Void => PhpType::Void,

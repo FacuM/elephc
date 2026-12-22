@@ -105,7 +105,7 @@ fn lower_on_compiler_stack(
 ) -> Result<Module, LoweringError> {
     crate::ir_lower::expr::clear_descendant_cache();
     super::diagnostics::begin_collection();
-    super::reflection_metadata::reset_closures();
+    super::reflection_metadata::reset_closures(program);
     // Program globals live in compile-time-named symbols. A runtime `$GLOBALS` key cannot
     // address one, so lowering refuses instead of reading or writing a detached projection.
     if let Some(span) = crate::global_decls::find_dynamic_globals_key(program) {

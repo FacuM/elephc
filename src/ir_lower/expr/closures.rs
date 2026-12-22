@@ -183,7 +183,8 @@ pub(super) fn lower_closure_with_context(
             // A reflector can ask any method-defined closure for its `$this`.
             || (crate::reflection_prelude::active()
                 && expr.span.is_from_source()
-                && ctx.local_slots.contains_key("this")))
+                && (ctx.local_slots.contains_key("this")
+                    || crate::ir_lower::reflection_metadata::binds_closures())))
     {
         with_this = captures
             .iter()
@@ -201,6 +202,17 @@ pub(super) fn lower_closure_with_context(
     let mut by_value_capture_views = Vec::with_capacity(captures.len());
     for capture in captures {
         let by_ref = capture_refs.iter().any(|name| name == capture);
+        if capture != "this" && crate::reflection_prelude::active() && !ctx.local_slots.contains_key(capture) {
+            // The variable does not exist yet: PHP creates it as null for a reference, and reads
+            // null after a warning otherwise.
+            let null = if by_ref {
+                lower_boxed_null(ctx, expr)
+            } else {
+                let read = lower_expr(ctx, &Expr::new(ExprKind::Variable(capture.clone()), expr.span));
+                ctx.box_value_as_mixed(read, PhpType::Mixed, Some(expr.span))
+            };
+            ctx.store_local(capture, null, PhpType::Mixed, Some(expr.span));
+        }
         let (captured, php_type) = if capture == "this" && !ctx.local_slots.contains_key("this") {
             // Top-level closure: no enclosing `$this`. Start with a null receiver
             // that `Closure::bind` overwrites; `Mixed` so members dispatch at

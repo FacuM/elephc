@@ -393,7 +393,7 @@ fn entry_initialized_local(ctx: &LoweringContext<'_, '_>, name: &str) -> bool {
 }
 
 /// Reads an undefined variable as `null` and emits PHP 8's E_WARNING at this call site.
-fn lower_undefined_variable_read(
+pub(super) fn lower_undefined_variable_read(
     ctx: &mut LoweringContext<'_, '_>,
     name: &str,
     expr: &Expr,
@@ -612,6 +612,10 @@ fn lower_expr_inner(ctx: &mut LoweringContext<'_, '_>, expr: &Expr) -> LoweredVa
             args,
         } => lower_static_method_call(ctx, receiver, method, args, expr),
         ExprKind::FirstClassCallable(target) => lower_first_class_callable(ctx, target, expr),
+        ExprKind::This if crate::reflection_prelude::active() && !ctx.local_slots.contains_key("this") => {
+            let message = "Using $this when not in object context";
+            crate::ir_lower::stmt::lower_throw_access_error_expr_as(ctx, message, expr.span, PhpType::Mixed)
+        }
         ExprKind::This => ctx.load_local("this", Some(expr.span)),
         ExprKind::PtrCast { target_type, expr: inner } => lower_ptr_cast(ctx, target_type, inner, expr),
         ExprKind::BufferNew { element_type, len } => lower_buffer_new(ctx, element_type, len, expr),

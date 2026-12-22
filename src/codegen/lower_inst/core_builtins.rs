@@ -102,6 +102,14 @@ pub(super) fn lower_core_builtin(
         CoreBuiltinOp::DiagnosticCallerFile => backtrace::lower_diagnostic_caller_file(ctx),
         CoreBuiltinOp::DeprecatedOnceBegin => handlers::lower_deprecated_once_begin(ctx, inst)?,
         CoreBuiltinOp::PublishCallStrictness => handlers::lower_publish_call_strictness(ctx, inst)?,
+        CoreBuiltinOp::ReserveObjectHandle => {
+            crate::codegen::abi::emit_call_label(ctx.emitter, "__rt_object_handle_reserve")
+        }
+        CoreBuiltinOp::ReturnObjectHandle => {
+            let handle = expect_operand(inst, 0)?;
+            ctx.load_value_to_result(handle)?;
+            crate::codegen::abi::emit_call_label(ctx.emitter, "__rt_object_handle_return")
+        }
         CoreBuiltinOp::ArrayReferenceId => introspection::lower_array_reference_id(ctx, inst)?,
         CoreBuiltinOp::CoroutineBacktrace => backtrace::lower_coroutine_backtrace(ctx, inst)?,
         CoreBuiltinOp::CoroutinePart => introspection::lower_coroutine_part(ctx, inst)?,

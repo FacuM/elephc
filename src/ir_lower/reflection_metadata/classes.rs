@@ -127,6 +127,13 @@ impl Builder<'_> {
         for (id, mut class) in classes.into_iter().enumerate() {
             if class.internal {
                 hide_compiler_members(&mut class);
+                class.flags = super::engine_classes::modifiers(&class.name).unwrap_or(class.flags);
+                super::engine_classes::declare_members(
+                    &class.name,
+                    &mut class.constants,
+                    &mut class.properties,
+                    &mut class.methods,
+                );
             }
             let id = id as i64;
             let visible = self
@@ -194,6 +201,11 @@ impl Builder<'_> {
         }
         record.set("parent", class.parent.as_deref().map_or(Value::Null, Value::name));
         record.set("if", names(&class.interfaces));
+        if let Some(ordered) = super::engine_classes::interfaces(&class.name).filter(|_| class.internal) {
+            let implemented = self.implemented_interfaces(class);
+            let listed = ordered.iter().filter(|name| implemented.contains(&php_symbol_key(name)));
+            record.set("ia", Value::List(listed.map(|name| Value::str(*name)).collect()));
+        }
         record.set("tr", names(&class.traits));
         record.set(
             "alias",
@@ -216,6 +228,26 @@ impl Builder<'_> {
             self.accessors.push((id, class.name.clone(), accessors));
         }
         record.finish()
+    }
+
+    /// Returns the folded names of every interface an internal class-like implements or extends.
+    fn implemented_interfaces(&self, class: &ClassLike) -> HashSet<String> {
+        let mut reached = HashSet::new();
+        let info = self.module.class_infos.get(&class.name);
+        let inherited = info.into_iter().flat_map(|info| &info.interfaces);
+        let mut pending: Vec<String> = class.interfaces.iter().chain(inherited).cloned().collect();
+        if class.methods.iter().any(|method| method.name.eq_ignore_ascii_case("__toString")) {
+            pending.push("Stringable".to_string());
+        }
+        while let Some(name) = pending.pop() {
+            let name = name.trim_start_matches('\\');
+            if reached.insert(php_symbol_key(name)) {
+                if let Some(info) = self.module.interface_infos.get(name) {
+                    pending.extend(info.parents.iter().cloned());
+                }
+            }
+        }
+        reached
     }
 
     /// Flattens the class-likes declared in source, in declaration order.

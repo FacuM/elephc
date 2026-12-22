@@ -15,13 +15,14 @@
 //! - A record lists only what its class declares; the prelude walks parents and interfaces.
 
 mod callables;
-mod default_constants;
+mod engine_classes;
 mod classes;
 mod closures;
 mod constants;
 mod evaluation;
 mod internals;
 mod members;
+mod named_constants;
 mod php_value;
 mod primitives;
 mod statics;
@@ -39,7 +40,7 @@ use crate::types::{CheckResult, FunctionSig, PhpType};
 use members::{float_result, widens_to_float};
 use php_value::{Record, Value};
 pub(crate) use internals::{REFLECTION_CLASSES, STANDARD_CLASSES};
-pub(in crate::ir_lower) use closures::{record_closure, reset_closures};
+pub(in crate::ir_lower) use closures::{binds_closures, record_closure, record_scoped_closure, reset_closures};
 pub(in crate::ir_lower) use primitives::lower_primitive;
 pub(in crate::ir_lower) use statics::borrowed as borrowed_static;
 pub(crate) use statics::storage_owner as static_storage_owner;
@@ -78,7 +79,9 @@ struct Builder<'a> {
     /// Public names of the functions declared under a hidden one, by folded public key.
     variants: HashMap<String, String>,
     files: Vec<String>,
+    /// Expressions to evaluate at run time, numbered from `first_value`.
     values: Vec<Evaluated>,
+    first_value: usize,
     accessors: Vec<(i64, String, ClassAccessors)>,
     /// The source classes below each class, by compiled name, with their record ids.
     heirs: HashMap<String, Vec<(i64, String)>>,
@@ -109,7 +112,7 @@ impl Builder<'_> {
     fn evaluated(&mut self, scope: Option<&str>, expr: &Expr, quiet: bool) -> Value {
         let expr = evaluation::exact(expr, scope, self.module);
         self.values.push(Evaluated { scope: scope.map(str::to_string), expr, quiet, at: None, float: false, owner: None });
-        Value::Int(self.values.len() as i64 - 1)
+        Value::Int((self.first_value + self.values.len()) as i64 - 1)
     }
 
     /// Returns the file index and line range of a physical declaration.
@@ -193,6 +196,11 @@ impl Builder<'_> {
             _ => return None,
         })
     }
+}
+
+/// Returns whether a function is one this module writes for the prelude's placeholders.
+pub(in crate::ir_lower) fn is_generated(function: &str) -> bool {
+    function.trim_start_matches('\\').starts_with(PREFIX)
 }
 
 /// Returns whether an attribute is the prelude's own note about a parameter's reported type.
@@ -290,45 +298,62 @@ pub(super) fn lower_placeholders(
     if wanted.is_empty() {
         return;
     }
-    let mut builder = Builder {
-        module,
-        check,
-        reachable: None,
-        declarations,
-        variants,
-        files: Vec::new(),
-        heirs: HashMap::new(),
-        values: Vec::new(),
-        accessors: Vec::new(),
+    let mut functions = check.functions.clone();
+    let (mut variants, mut files, mut heirs, mut reachable) = (variants, Vec::new(), HashMap::new(), None);
+    let (mut records, mut dispatch, mut first_value, mut declared) = (Vec::new(), Vec::new(), 0, false);
+    // Lowering a value can create closures, whose own records may hold further values.
+    let blob = loop {
+        let mut builder = Builder {
+            module,
+            check,
+            reachable,
+            declarations: declarations.clone(),
+            variants,
+            files,
+            heirs,
+            values: Vec::new(),
+            first_value,
+            accessors: Vec::new(),
+        };
+        let found = if declared { builder.closure_records() } else { builder.records(program) };
+        if declared && found.is_empty() {
+            break builder.render(&records);
+        }
+        records.extend(found);
+        let (values, accessors) = (std::mem::take(&mut builder.values), std::mem::take(&mut builder.accessors));
+        (reachable, variants, files, heirs) = (builder.reachable, builder.variants, builder.files, builder.heirs);
+        let count = values.len();
+        let mut emitter = Emitter { module, check, constants, fibers, functions, wanted: &wanted };
+        emitter.values(values, first_value, &mut dispatch);
+        if !std::mem::replace(&mut declared, true) {
+            emitter.accessors(accessors);
+        }
+        first_value += count;
+        functions = emitter.functions;
     };
-    let blob = builder.build(program);
-    let Builder { values, accessors, .. } = builder;
-    let mut emitter = Emitter {
-        module,
-        check,
-        constants,
-        fibers,
-        functions: check.functions.clone(),
-        wanted,
-    };
+    let mut emitter = Emitter { module, check, constants, fibers, functions, wanted: &wanted };
+    emitter.value_dispatcher(dispatch);
     emitter.blob(blob);
-    emitter.values(values);
-    emitter.accessors(accessors);
 }
 
 impl Builder<'_> {
-    /// Renders every record behind a `\n#key\n` marker the prelude searches for.
-    fn build(&mut self, program: &[Stmt]) -> String {
+    /// Returns the keyed records of the program's declarations and of the closures lowered so far.
+    fn records(&mut self, program: &[Stmt]) -> Vec<(String, Value)> {
         let usage = user_usage(program);
         self.reachable = self.reachable_classes(program, &usage);
-        let mut out = String::new();
         let mut records = self.class_records();
         records.extend(self.function_records(&usage));
         records.extend(self.closure_records());
         records.extend(self.internal_records(&usage));
         records.extend(self.global_constant_records(program, &usage));
+        records
+    }
+
+    /// Renders every record behind a `\n#key\n` marker the prelude searches for.
+    fn render(&self, records: &[(String, Value)]) -> String {
+        let mut out = String::new();
         for (key, record) in records {
-            append_record(&mut out, &key, &record);
+            append_record(&mut out, key, record);
         }
         let files = Value::List(self.files.iter().map(Value::str).collect());
         append_record(&mut out, "files", &files);
@@ -353,7 +378,7 @@ struct Emitter<'a> {
     constants: &'a HashMap<String, (ExprKind, PhpType)>,
     fibers: &'a HashMap<String, FunctionSig>,
     functions: HashMap<String, FunctionSig>,
-    wanted: BTreeSet<String>,
+    wanted: &'a BTreeSet<String>,
 }
 
 impl Emitter<'_> {
@@ -412,13 +437,15 @@ impl Emitter<'_> {
         self.function(&format!("{PREFIX}blob"), &[("key", PhpType::Str)], PhpType::Str, None, body);
     }
 
-    /// Writes one evaluator per class scope and the dispatcher that selects it by id.
-    fn values(&mut self, values: Vec<Evaluated>) {
+    /// Writes one evaluator per class scope for the values numbered from `first`.
+    ///
+    /// Appends to `dispatch` the ids each evaluator answers and the call that reaches it.
+    fn values(&mut self, values: Vec<Evaluated>, first: usize, dispatch: &mut Vec<(Vec<Expr>, Vec<Stmt>)>) {
         if !self.wants("value") {
             return;
         }
         let mut scopes: Vec<(Option<String>, Vec<(i64, Vec<Stmt>)>)> = Vec::new();
-        for (id, mut value) in values.into_iter().enumerate() {
+        for (id, mut value) in (first..).zip(values) {
             let float = value.float;
             if let Some(owner) = value.owner.take() {
                 let name = format!("{PREFIX}static_{id}");
@@ -441,13 +468,19 @@ impl Emitter<'_> {
             let body = if float { float_result(value.expr) } else { vec![return_stmt(value.expr)] };
             scopes[position].1.push((id as i64, body));
         }
-        let mut dispatch = Vec::new();
-        for (index, (scope, cases)) in scopes.into_iter().enumerate() {
-            let name = format!("{PREFIX}value_{index}");
+        for (scope, cases) in scopes {
+            let name = format!("{PREFIX}value_{}", dispatch.len());
             let ids: Vec<Expr> = cases.iter().map(|(id, _)| int(*id)).collect();
             let body = switch("i", cases);
             self.function(&name, &[("i", PhpType::Int)], PhpType::Mixed, scope.as_deref(), body);
             dispatch.push((ids, vec![return_stmt(call(&name, vec![variable("i")]))]));
+        }
+    }
+
+    /// Writes the function that selects the evaluator of a value id.
+    fn value_dispatcher(&mut self, dispatch: Vec<(Vec<Expr>, Vec<Stmt>)>) {
+        if !self.wants("value") {
+            return;
         }
         let body = switch_groups("i", dispatch);
         self.function(&format!("{PREFIX}value"), &[("i", PhpType::Int)], PhpType::Mixed, None, body);

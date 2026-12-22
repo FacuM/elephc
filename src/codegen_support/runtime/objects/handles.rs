@@ -76,12 +76,14 @@ pub(crate) fn emit_object_handles(emitter: &mut Emitter) {
             emit_object_handle_acquire_arm64(emitter);
             emit_object_handle_of_arm64(emitter);
             emit_object_handle_release_arm64(emitter);
+            emit_object_handle_reservation_arm64(emitter);
             emit_spl_object_hash_arm64(emitter);
         }
         Arch::X86_64 => {
             emit_object_handle_acquire_x86_64(emitter);
             emit_object_handle_of_x86_64(emitter);
             emit_object_handle_release_x86_64(emitter);
+            emit_object_handle_reservation_x86_64(emitter);
             emit_spl_object_hash_x86_64(emitter);
         }
     }
@@ -203,6 +205,42 @@ fn emit_object_handle_release_arm64(emitter: &mut Emitter) {
     emitter.instruction("ldp x11, x12, [sp, #16]");                             // restore the free-stack scratch pair
     emitter.instruction("ldp x9, x10, [sp], #48");                              // restore the remaining scratch registers
     emitter.instruction("ret");                                                 // return with x0 and every scratch register untouched
+}
+
+/// Emits the AArch64 `__rt_object_handle_reserve` and `__rt_object_handle_return`.
+///
+/// `new` numbers its object before it evaluates the constructor arguments, while the block is only
+/// allocated afterwards: the first helper takes the number, the second puts it back on top of the
+/// released numbers, where the allocation that follows pops it. The number travels in `x0`.
+fn emit_object_handle_reservation_arm64(emitter: &mut Emitter) {
+    emitter.blank();
+    emitter.comment("--- runtime: object_handle_reserve ---");
+    emitter.label_global("__rt_object_handle_reserve");
+    abi::emit_symbol_address(emitter, "x9", "_obj_handle_free_top");
+    emitter.instruction("ldr x10, [x9]");                                       // x10 = number of released handles waiting for reuse
+    emitter.instruction("cbz x10, __rt_object_handle_reserve_fresh");           // no released handle to reuse
+    emitter.instruction("sub x10, x10, #1");                                    // pop the most recently released handle
+    emitter.instruction("str x10, [x9]");                                       // publish the shortened released-handle stack
+    abi::emit_symbol_address(emitter, "x9", "_obj_handle_free");
+    emitter.instruction("ldr w0, [x9, x10, lsl #2]");                           // return the reused handle
+    emitter.instruction("ret");                                                 // the caller keeps the number
+    emitter.label("__rt_object_handle_reserve_fresh");
+    abi::emit_symbol_address(emitter, "x9", "_obj_handle_next");
+    emitter.instruction("ldr x0, [x9]");                                        // return the next never-used handle
+    emitter.instruction("add x10, x0, #1");                                     // advance the never-used handle cursor
+    emitter.instruction("str x10, [x9]");                                       // publish the advanced cursor
+    emitter.instruction("ret");                                                 // the caller keeps the number
+
+    emitter.blank();
+    emitter.comment("--- runtime: object_handle_return ---");
+    emitter.label_global("__rt_object_handle_return");
+    abi::emit_symbol_address(emitter, "x9", "_obj_handle_free_top");
+    emitter.instruction("ldr x10, [x9]");                                       // x10 = current released-handle stack depth
+    abi::emit_symbol_address(emitter, "x11", "_obj_handle_free");
+    emitter.instruction("str w0, [x11, x10, lsl #2]");                          // push the reserved handle on top
+    emitter.instruction("add x10, x10, #1");                                    // account for the pushed handle
+    emitter.instruction("str x10, [x9]");                                       // publish the deepened released-handle stack
+    emitter.instruction("ret");                                                 // the next allocation pops this number
 }
 
 /// Emits the x86_64 `__rt_object_handle_acquire`.
@@ -338,6 +376,41 @@ fn emit_object_handle_release_x86_64(emitter: &mut Emitter) {
     emitter.instruction("pop rdx");                                             // restore the granule-index scratch
     emitter.instruction("pop rcx");                                             // restore the remaining scratch register
     emitter.instruction("ret");                                                 // return with rax and every scratch register untouched
+}
+
+/// Emits the x86_64 `__rt_object_handle_reserve` and `__rt_object_handle_return`.
+///
+/// The number travels in `rax`; see the AArch64 pair for the contract.
+fn emit_object_handle_reservation_x86_64(emitter: &mut Emitter) {
+    emitter.blank();
+    emitter.comment("--- runtime: object_handle_reserve ---");
+    emitter.label_global("__rt_object_handle_reserve");
+    abi::emit_symbol_address(emitter, "r8", "_obj_handle_free_top");
+    emitter.instruction("mov rcx, QWORD PTR [r8]");                             // rcx = number of released handles waiting for reuse
+    emitter.instruction("test rcx, rcx");                                       // is the released-handle stack empty?
+    emitter.instruction("jz __rt_object_handle_reserve_fresh");                 // no released handle to reuse
+    emitter.instruction("sub rcx, 1");                                          // pop the most recently released handle
+    emitter.instruction("mov QWORD PTR [r8], rcx");                             // publish the shortened released-handle stack
+    abi::emit_symbol_address(emitter, "r9", "_obj_handle_free");
+    emitter.instruction("mov eax, DWORD PTR [r9 + rcx * 4]");                   // return the reused handle
+    emitter.instruction("ret");                                                 // the caller keeps the number
+    emitter.label("__rt_object_handle_reserve_fresh");
+    abi::emit_symbol_address(emitter, "r8", "_obj_handle_next");
+    emitter.instruction("mov rax, QWORD PTR [r8]");                             // return the next never-used handle
+    emitter.instruction("lea rcx, [rax + 1]");                                  // advance the never-used handle cursor
+    emitter.instruction("mov QWORD PTR [r8], rcx");                             // publish the advanced cursor
+    emitter.instruction("ret");                                                 // the caller keeps the number
+
+    emitter.blank();
+    emitter.comment("--- runtime: object_handle_return ---");
+    emitter.label_global("__rt_object_handle_return");
+    abi::emit_symbol_address(emitter, "r8", "_obj_handle_free_top");
+    emitter.instruction("mov rcx, QWORD PTR [r8]");                             // rcx = current released-handle stack depth
+    abi::emit_symbol_address(emitter, "r9", "_obj_handle_free");
+    emitter.instruction("mov DWORD PTR [r9 + rcx * 4], eax");                   // push the reserved handle on top
+    emitter.instruction("add rcx, 1");                                          // account for the pushed handle
+    emitter.instruction("mov QWORD PTR [r8], rcx");                             // publish the deepened released-handle stack
+    emitter.instruction("ret");                                                 // the next allocation pops this number
 }
 
 /// Emits the AArch64 `__rt_spl_object_hash`.

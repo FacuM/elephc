@@ -487,12 +487,13 @@ impl Checker {
                     ExprKind::ArrayLiteral(_)
                     | ExprKind::ArrayLiteralAssoc(_)
                     | ExprKind::ArrayLiteralMixed(_) => true,
-                    ExprKind::FunctionCall { .. } | ExprKind::Variable(_) => {
+                    // Method calls, closure calls and property reads lower like any other operand.
+                    _ => {
                         matches!(inner_ty, PhpType::Array(_) | PhpType::AssocArray { .. })
+                            || inner_ty.is_php_array()
                             || self
                                 .type_accepts(&PhpType::Object("Generator".to_string()), &inner_ty)
                     }
-                    _ => false,
                 };
                 if !supported {
                     return Err(CompileError::new(

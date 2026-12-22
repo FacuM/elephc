@@ -39,6 +39,12 @@ Defaults, constant values and attribute arguments are evaluated when the reflect
 them, in the scope of the declaration. An expression that cannot be evaluated raises its error at
 that point, and only for the value that was read.
 
+Undefined variables, properties and classes, and `$this` outside an object, are reported when the
+statement runs in a program that uses Reflection, as PHP does; other programs get a compile error.
+
+Internal functions and classes report the signatures of php-src 8.5, taken from
+`shared/reflection/engine.data` (regenerate it with `shared/reflection/generate.php`).
+
 ## Classes
 
 | Class | Reflects |
@@ -101,7 +107,5 @@ parent constructor never ran raises
   its dumps leave out the `@@ file start - end` line.
 - `getFileName()` and the dumps report the path of the source file at compile time. The file does not
   need to exist where the program runs.
-- An undefined class or variable that the compiler can see is reported at compile time, where PHP
-  raises an error only when the statement runs.
-- A declared type prints class names in the case of their declaration, and `true` prints as `bool`.
+- An internal class lists only the members elephc implements, with php-src's signatures and order.
 - `get_declared_classes()` lists every class of the program from the start, anonymous ones included.

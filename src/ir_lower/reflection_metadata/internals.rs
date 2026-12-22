@@ -14,9 +14,10 @@ use std::collections::BTreeMap;
 use elephc_builtin_contract::{BuiltinContract, DefaultSpec, ParamSpec, PhpModule, TypeSpec};
 
 use crate::names::{php_symbol_key, Name, NameKind};
-use crate::parser::ast::{Expr, ExprKind, StaticReceiver, TypeExpr};
+use crate::parser::ast::{Expr, ExprKind, StaticReceiver, Stmt, StmtKind, TypeExpr};
 use crate::span::Span;
 
+use super::callables::Callable;
 use super::types::type_text;
 use super::{Builder, Record, Value};
 
@@ -67,6 +68,13 @@ impl Builder<'_> {
             && usage.classes.contains("reflectionextension"))
             // The names this function returns are reflected through a runtime string.
             || usage.functions.contains("get_defined_functions");
+        // Defaults and attribute arguments name functions the program's own code may not.
+        let values: Vec<_> = self
+            .values
+            .iter()
+            .map(|value| Stmt::new(StmtKind::ExprStmt(value.expr.clone()), value.expr.span))
+            .collect();
+        let evaluated = crate::prelude_prune::usage::collect(&values);
         let mut out = Vec::new();
         let mut extensions: BTreeMap<PhpModule, [Vec<Value>; 3]> = BTreeMap::new();
         for contract in elephc_builtin_contract::contracts() {
@@ -75,7 +83,10 @@ impl Builder<'_> {
             }
             extensions.entry(contract.module).or_default()[0].push(Value::str(contract.name));
             let key = php_symbol_key(contract.name);
-            if !whole && !usage.literals.contains(&key) && !usage.functions.contains(&key) {
+            let named = [usage, &evaluated]
+                .iter()
+                .any(|usage| usage.literals.contains(&key) || usage.functions.contains(&key));
+            if !whole && !named {
                 continue;
             }
             let record = self.builtin_function(contract);
@@ -85,8 +96,8 @@ impl Builder<'_> {
             let mut record = Record::default();
             record.set("n", Value::str("extract"));
             record.set("int", Value::Bool(true));
-            record.set("ext", Value::str("standard"));
-            self.engine_signature(&mut record, "extract", EXTRACT, Some("int".to_string()));
+            // It writes local variables named at run time, so it exists for reflection only.
+            self.engine_signature(&mut record, "extract");
             out.push(("extract()".to_string(), record.finish()));
         }
         for class in elephc_builtin_contract::classes() {
@@ -130,14 +141,13 @@ impl Builder<'_> {
         record.set("n", Value::str(contract.name));
         record.set("int", Value::Bool(true));
         record.set("ext", Value::str(contract.module.registered_name()));
-        let required = contract.signature().required_param_count();
-        if let Some(params) = engine_parameters(contract.name) {
-            self.engine_signature(&mut record, contract.name, params, spec_type(contract.returns).as_ref().map(type_text));
+        if self.engine_signature(&mut record, contract.name) {
             return record.finish();
         }
+        let required = contract.signature().required_param_count();
         let mut params = Vec::new();
         for (index, param) in contract.params.iter().enumerate() {
-            params.push(self.builtin_parameter(contract, param, index >= required));
+            params.push(self.builtin_parameter(param, index >= required));
         }
         if let Some(name) = contract.variadic {
             let mut param = Record::default();
@@ -157,56 +167,39 @@ impl Builder<'_> {
         record.finish()
     }
 
-    /// Stores an engine signature in the record of its function.
-    fn engine_signature(
-        &mut self,
-        record: &mut Record,
-        function: &str,
-        params: &[EngineParameter],
-        returns: Option<String>,
-    ) {
-        let required = params.iter().filter(|param| param.required).count();
-        let records = params.iter().map(|param| self.engine_parameter(function, param)).collect();
-        record.set("req", Value::Int(required as i64));
-        record.set("p", Value::List(records));
-        record.set("ret", Value::opt_str(returns));
-        record.set("var", Value::Bool(params.iter().any(|param| param.variadic)));
-    }
-
-    /// Builds the record of one engine-declared parameter.
-    fn engine_parameter(&mut self, function: &str, param: &EngineParameter) -> Value {
-        let mut record = Record::default();
-        record.set("n", Value::str(param.name));
-        record.set("t", Value::opt_str(param.ty.map(str::to_string)));
-        record.set("ref", Value::Bool(param.prefer_ref || param.by_ref));
-        record.set("prefer", Value::Bool(param.prefer_ref));
-        record.set("opt", Value::Bool(!param.required));
-        record.set("var", Value::Bool(param.variadic));
-        record.set("it", Value::opt_str(param.default.map(str::to_string)));
-        let constant = super::default_constants::default_constant(function, param.name);
-        record.set("dc", Value::opt_str(constant.as_ref().map(|(_, name)| name.to_string())));
-        if param.default.is_some() {
-            // The only engine default below that names no constant is the empty string.
-            let empty = || Expr::new(ExprKind::StringLiteral(String::new()), Span::dummy());
-            let default = constant.map_or_else(empty, |(expr, _)| expr);
-            record.set("dv", self.value(None, &default));
-        }
-        record.finish()
+    /// Stores the engine's declaration in the record of an internal function.
+    pub(super) fn engine_signature(&mut self, record: &mut Record, name: &str) -> bool {
+        let Some((declared, extension, deprecated)) = super::engine_classes::function(name) else { return false };
+        self.callable(record, &Callable {
+            scope: None,
+            compiled: php_symbol_key(name),
+            relative: None,
+            params: &declared.params,
+            param_attributes: &declared.param_attributes,
+            variadic: declared.variadic.as_deref(),
+            variadic_by_ref: declared.variadic_by_ref,
+            variadic_type: declared.variadic_type.as_ref(),
+            return_type: declared.return_type.as_ref(),
+            by_ref_return: false,
+            attributes: &[],
+            promoted: Vec::new(),
+            body: &[],
+            span: Span::dummy(),
+        });
+        record.set("ext", Value::str(extension));
+        record.set("depr", Value::Bool(deprecated));
+        true
     }
 
     /// Builds one builtin parameter record, keeping the arginfo spelling of its default.
-    fn builtin_parameter(&mut self, contract: &BuiltinContract, param: &ParamSpec, optional: bool) -> Value {
+    fn builtin_parameter(&mut self, param: &ParamSpec, optional: bool) -> Value {
         let mut record = Record::default();
         record.set("n", Value::str(param.name));
         record.set("t", Value::opt_str(spec_type(param.ty).as_ref().map(type_text)));
         record.set("ref", Value::Bool(param.by_ref));
-        record.set("prefer", Value::Bool(param.by_ref && contract.name == "array_multisort"));
         record.set("opt", Value::Bool(optional));
         if let Some(default) = param.default.filter(|_| optional) {
-            let (expr, text, constant) = match super::default_constants::default_constant(contract.name, param.name) {
-                Some((expr, name)) => (Some(expr), name.to_string(), Some(name.to_string())),
-                None => spec_default(default),
-            };
+            let (expr, text, constant) = spec_default(default);
             if let Some(expr) = expr {
                 record.set("dv", self.value(None, &expr));
             }
@@ -214,52 +207,6 @@ impl Builder<'_> {
             record.set("dc", Value::opt_str(constant));
         }
         record.finish()
-    }
-}
-
-/// A parameter whose engine declaration the compiler's own signature cannot express.
-struct EngineParameter {
-    name: &'static str,
-    ty: Option<&'static str>,
-    default: Option<&'static str>,
-    required: bool,
-    variadic: bool,
-    /// `prefer-ref`: a variable is passed by reference, any other value is accepted too.
-    prefer_ref: bool,
-    /// Only a variable is accepted, by reference.
-    by_ref: bool,
-}
-
-/// A required array parameter, the base the declarations below vary.
-const BY_VALUE: EngineParameter =
-    EngineParameter { name: "array", ty: Some("array"), default: None, required: true, variadic: false, prefer_ref: false, by_ref: false };
-
-/// `extract()` writes local variables named at run time, so it exists for reflection only.
-const EXTRACT: &[EngineParameter] = &[
-    EngineParameter { prefer_ref: true, ..BY_VALUE },
-    EngineParameter { name: "flags", ty: Some("int"), default: Some("EXTR_OVERWRITE"), required: false, ..BY_VALUE },
-    EngineParameter { name: "prefix", ty: Some("string"), default: Some("\"\""), required: false, ..BY_VALUE },
-];
-
-/// Returns the declared parameters of the functions the compiler types more narrowly than PHP.
-fn engine_parameters(function: &str) -> Option<&'static [EngineParameter]> {
-    const MULTISORT: &[EngineParameter] = &[
-        EngineParameter { ty: None, prefer_ref: true, ..BY_VALUE },
-        EngineParameter { name: "rest", ty: None, required: false, variadic: true, prefer_ref: true, ..BY_VALUE },
-    ];
-    const UNIQUE: &[EngineParameter] = &[
-        BY_VALUE,
-        EngineParameter { name: "flags", ty: Some("int"), default: Some("SORT_STRING"), required: false, ..BY_VALUE },
-    ];
-    const SORT: &[EngineParameter] = &[
-        EngineParameter { by_ref: true, ..BY_VALUE },
-        EngineParameter { name: "flags", ty: Some("int"), default: Some("SORT_REGULAR"), required: false, ..BY_VALUE },
-    ];
-    match function {
-        "sort" | "rsort" | "asort" | "arsort" => Some(SORT),
-        "array_multisort" => Some(MULTISORT),
-        "array_unique" => Some(UNIQUE),
-        _ => None,
     }
 }
 
@@ -288,6 +235,20 @@ fn spec_type(spec: TypeSpec) -> Option<TypeExpr> {
     })
 }
 
+/// Returns a string default as the engine's stubs spell it.
+pub(super) fn string_text(value: &str) -> String {
+    let text = value
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', "\\n")
+        .replace('\r', "\\r")
+        .replace('\t', "\\t")
+        .replace('\0', "\\x00")
+        .replace('\u{b}', "\\v")
+        .replace('\u{c}', "\\f");
+    format!("\"{text}\"")
+}
+
 /// Returns a contract default as an expression, its arginfo text, and the constant it names.
 fn spec_default(spec: DefaultSpec) -> (Option<Expr>, String, Option<String>) {
     let expr = |kind| Some(Expr::new(kind, Span::dummy()));
@@ -302,14 +263,7 @@ fn spec_default(spec: DefaultSpec) -> (Option<Expr>, String, Option<String>) {
             (expr(ExprKind::FloatLiteral(value)), elephc_builtin_contract::reflection_format::float(value), None)
         }
         DefaultSpec::Str(value) => {
-            let text = value
-                .replace('\\', "\\\\")
-                .replace('\n', "\\n")
-                .replace('\r', "\\r")
-                .replace('\t', "\\t")
-                .replace('\0', "\\0")
-                .replace('\u{b}', "\\v");
-            (expr(ExprKind::StringLiteral(value.to_string())), format!("\"{text}\""), None)
+            (expr(ExprKind::StringLiteral(value.to_string())), string_text(value), None)
         }
         DefaultSpec::IntMax => constant("PHP_INT_MAX"),
         DefaultSpec::ErrorAll => constant("E_ALL"),

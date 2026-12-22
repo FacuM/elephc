@@ -62,9 +62,13 @@ impl Builder<'_> {
                 continue;
             }
             let mut record = Record::default();
-            let public = self.variants.get(&key).map_or(name.trim_start_matches('\\'), String::as_str);
-            record.set("n", Value::name(public));
+            let public = self.variants.get(&key).map_or(name.trim_start_matches('\\'), String::as_str).to_string();
+            record.set("n", Value::name(&public));
             record.set("int", Value::Bool(internal));
+            if internal && self.engine_signature(&mut record, &public) {
+                out.push((key, record.finish()));
+                continue;
+            }
             self.callable(&mut record, &Callable {
                 scope: None,
                 compiled: name.to_string(),
@@ -96,6 +100,8 @@ impl Builder<'_> {
             .iter()
             .rposition(|(name, _, default, _)| default.is_none() && name != crate::func_args::HIDDEN_ARGC_PARAM)
             .map_or(0, |index| index + 1);
+        let prefers_reference =
+            !callable.span.is_from_source() && matches!(callable.compiled.as_str(), "array_multisort" | "extract");
         let mut params = Vec::new();
         for (index, (name, ty, default, by_ref)) in callable.params.iter().enumerate() {
             if name == crate::func_args::HIDDEN_ARGC_PARAM {
@@ -107,16 +113,21 @@ impl Builder<'_> {
                 param.set("t", Value::Str(parameter_type(ty, default.as_ref(), callable.relative)));
             }
             param.set("ref", Value::Bool(*by_ref));
+            // `prefer-ref`: a variable is passed by reference, any other value is accepted too.
+            param.set("prefer", Value::Bool(*by_ref && prefers_reference));
             param.set("opt", Value::Bool(index >= required));
             param.set("promoted", Value::Bool(callable.promoted.contains(&name.as_str())));
             // The engine discards a default that a later required parameter makes unusable.
             if let Some(default) = default.as_ref().filter(|_| index >= required) {
-                let arginfo = (!callable.span.is_from_source())
-                    .then(|| super::default_constants::default_constant(&callable.compiled, name))
-                    .flatten();
-                let default = &arginfo.map_or_else(|| widened_default(default, ty.as_ref()), |(expr, _)| expr);
+                let default = &widened_default(default, ty.as_ref());
                 let value = self.value(callable.scope, default);
                 self.default(&mut param, callable.scope, callable.relative.is_some(), default, value);
+                if !callable.span.is_from_source() {
+                    param.set("it", Value::opt_str(match &default.kind {
+                        ExprKind::StringLiteral(text) => Some(super::internals::string_text(text)),
+                        _ => crate::codegen::reflection_default_text(None, None, default),
+                    }));
+                }
             }
             if let Some(groups) = callable.param_attributes.get(index) {
                 param.set("attr", self.attributes(callable.scope, groups));
@@ -124,7 +135,7 @@ impl Builder<'_> {
                     param.set("t", Value::str(ty));
                     // A second argument marks a default the engine does not declare.
                     if groups.iter().flat_map(|group| &group.attributes).any(|attribute| attribute.args.len() > 1) {
-                        param.remove(&["dv", "dc", "dt"]);
+                        param.remove(&["dv", "dc", "dt", "it"]);
                     }
                 }
             }
@@ -137,6 +148,7 @@ impl Builder<'_> {
             param.set("n", Value::name(name));
             param.set("t", Value::opt_str(callable.variadic_type.map(|ty| type_text_in(ty, callable.relative))));
             param.set("ref", Value::Bool(callable.variadic_by_ref));
+            param.set("prefer", Value::Bool(callable.variadic_by_ref && prefers_reference));
             param.set("opt", Value::Bool(true));
             param.set("var", Value::Bool(true));
             if let Some(groups) = callable.param_attributes.get(callable.params.len()) {
@@ -161,6 +173,7 @@ impl Builder<'_> {
     /// `resolved` tells whether the engine replaced `self::class` while compiling it.
     pub(super) fn default(&mut self, record: &mut Record, scope: Option<&str>, resolved: bool, default: &Expr, value: Value) {
         record.set("dv", value);
+        let default = &super::named_constants::restore(default, &crate::docblock::named_constant);
         record.set("dc", Value::opt_str(constant_name(default)));
         let scope = scope.filter(|_| resolved);
         let info = scope.and_then(|scope| self.module.class_infos.get(scope));

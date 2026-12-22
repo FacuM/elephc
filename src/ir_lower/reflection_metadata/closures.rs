@@ -29,11 +29,25 @@ struct Closure {
 std::thread_local! {
     /// Closures lowered since the last build on this thread.
     static CLOSURES: RefCell<Vec<Closure>> = const { RefCell::new(Vec::new()) };
+    /// Whether the program being lowered reflects and names a closure binder.
+    static BINDS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Forgets the closures of an earlier compile that ended before its records were built.
-pub(in crate::ir_lower) fn reset_closures() {
+/// Forgets the closures of an earlier compile that ended before its records were built, and
+/// notes whether `program` can bind one.
+pub(in crate::ir_lower) fn reset_closures(program: &[crate::parser::ast::Stmt]) {
     CLOSURES.with(|closures| closures.borrow_mut().clear());
+    let binds = crate::reflection_prelude::active() && {
+        let usage = crate::reflection_prelude::user_usage(program);
+        usage.methods.contains("bindto") || usage.classes.contains("closure")
+    };
+    BINDS.with(|flag| flag.set(binds));
+}
+
+/// Returns whether a reflecting program can bind a closure, whose `$this` a reflector then reports
+/// even when its body never names it.
+pub(in crate::ir_lower) fn binds_closures() -> bool {
+    BINDS.with(std::cell::Cell::get)
 }
 
 /// Remembers a lowered closure when the program can reflect it.
@@ -55,6 +69,21 @@ pub(in crate::ir_lower) fn record_closure(
         expr: expr.clone(),
     };
     CLOSURES.with(|closures| closures.borrow_mut().push(closure));
+}
+
+/// Records the copy of a closure compiled for another class scope.
+pub(in crate::ir_lower) fn record_scoped_closure(source: &str, name: &str, scope: &str) {
+    CLOSURES.with(|closures| {
+        let mut closures = closures.borrow_mut();
+        let copy = closures.iter().find(|closure| closure.name == source).map(|closure| Closure {
+            name: name.to_string(),
+            display: closure.display.clone(),
+            scope: Some(scope.to_string()),
+            generator: closure.generator,
+            expr: closure.expr.clone(),
+        });
+        closures.extend(copy);
+    });
 }
 
 impl Builder<'_> {

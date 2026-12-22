@@ -1132,16 +1132,6 @@ fn test_error_reflection_attribute_trait_redeclaration() {
     );
 }
 
-/// Verifies that `new ReflectionAttribute()` reports "Cannot access private
-/// constructor: ReflectionAttribute::__construct".
-#[test]
-fn test_error_reflection_attribute_constructor_is_private() {
-    expect_error(
-        "<?php $r = new ReflectionAttribute();",
-        "Cannot access private constructor: ReflectionAttribute::__construct",
-    );
-}
-
 /// Verifies instantiating a descendant of a class with a private constructor is rejected, and
 /// that the diagnostic names the class that DECLARES the constructor, as php does.
 #[test]

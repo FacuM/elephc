@@ -212,8 +212,12 @@ impl Builder<'_> {
             };
             let tentative = class.is_internal()
                 && elephc_builtin_contract::reflection_methods::has_tentative_return(
-                    // The table lists what a concrete class inherits, not this abstract base.
-                    if class.name == "ReflectionFunctionAbstract" { "ReflectionFunction" } else { &class.name },
+                    // The table lists what a concrete class inherits, not these abstract bases.
+                    match class.name.as_str() {
+                        "ReflectionFunctionAbstract" => "ReflectionFunction",
+                        "ReflectionType" => "ReflectionNamedType",
+                        name => name,
+                    },
                     &method.name,
                 );
             let mut params = std::borrow::Cow::Borrowed(&method.params);

@@ -322,6 +322,14 @@ fn decl_fn_elephc_refl_properties() -> Stmt {
                 None,
             ),
             s_assign("out", e_array(vec![])),
+            s_if(
+                e_call("isset", vec![e_index(e_var("class"), e_str("int")), e_index(e_var("class"), e_str("parent"))]),
+                vec![
+                    s_assign("out", e_call("__elephc_refl_properties", vec![e_call("__elephc_refl_class", vec![e_index(e_var("class"), e_str("parent"))])])),
+                ],
+                vec![],
+                None,
+            ),
             s_foreach(e_null_coalesce(e_index(e_var("class"), e_str("p")), e_array(vec![])), Some("i"), "p", vec![
                 s_array_assign("out", e_index(e_var("p"), e_str("n")), e_array(vec![e_index(e_var("class"), e_str("n")), e_var("i")])),
             ]),
@@ -369,6 +377,14 @@ fn decl_fn_elephc_refl_constants() -> Stmt {
                 None,
             ),
             s_assign("out", e_array(vec![])),
+            s_if(
+                e_call("isset", vec![e_index(e_var("class"), e_str("int")), e_index(e_var("class"), e_str("parent"))]),
+                vec![
+                    s_assign("out", e_call("__elephc_refl_constants", vec![e_call("__elephc_refl_class", vec![e_index(e_var("class"), e_str("parent"))])])),
+                ],
+                vec![],
+                None,
+            ),
             s_foreach(e_null_coalesce(e_index(e_var("class"), e_str("c")), e_array(vec![])), Some("name"), "c", vec![
                 s_array_assign("out", e_var("name"), e_index(e_var("class"), e_str("n"))),
             ]),
@@ -473,6 +489,15 @@ fn decl_fn_elephc_refl_interfaces() -> Stmt {
             s_if(
                 e_call("isset", vec![e_index(e_var("cache"), e_var("id"))]),
                 vec![
+                    s_return(e_index(e_var("cache"), e_var("id"))),
+                ],
+                vec![],
+                None,
+            ),
+            s_if(
+                e_call("isset", vec![e_index(e_var("class"), e_str("ia"))]),
+                vec![
+                    s_array_assign("cache", e_var("id"), e_index(e_var("class"), e_str("ia"))),
                     s_return(e_index(e_var("cache"), e_var("id"))),
                 ],
                 vec![],
@@ -1952,6 +1977,14 @@ fn decl_fn_elephc_refl_prototype() -> Stmt {
         .param("key", TypeExpr::Str)
         .returns(t_mixed())
         .body(vec![
+            s_if(
+                e_binop(e_index(e_var("class"), e_str("kind")), BinOp::StrictEq, e_str("i")),
+                vec![
+                    s_return(e_null()),
+                ],
+                vec![],
+                None,
+            ),
             s_assign("own", e_null_coalesce(e_index(e_call("__elephc_refl_methods", vec![e_var("class")]), e_var("key")), e_null())),
             s_if(
                 e_binop(e_binop(e_var("own"), BinOp::StrictEq, e_null()), BinOp::Or, e_binop(e_index(e_index(e_index(e_call("__elephc_refl_class", vec![e_index(e_var("own"), e_int(0))]), e_str("m")), e_index(e_var("own"), e_int(1))), e_str("flags")), BinOp::BitAnd, e_int(4))),
@@ -2016,7 +2049,15 @@ fn decl_fn_elephc_refl_prototype() -> Stmt {
                     vec![],
                     None,
                 ),
-                s_assign("found", e_null_coalesce(e_index(e_call("__elephc_refl_methods", vec![e_var("record")]), e_var("key")), e_var("found"))),
+                s_assign("entry", e_null_coalesce(e_index(e_call("__elephc_refl_methods", vec![e_var("record")]), e_var("key")), e_null())),
+                s_if(
+                    e_binop(e_binop(e_var("entry"), BinOp::StrictNotEq, e_null()), BinOp::And, e_binop(e_index(e_var("entry"), e_int(0)), BinOp::StrictNotEq, e_index(e_var("own"), e_int(0)))),
+                    vec![
+                        s_assign("found", e_var("entry")),
+                    ],
+                    vec![],
+                    None,
+                ),
             ]),
             s_return(e_var("found")),
         ])
@@ -3289,6 +3330,14 @@ fn decl_class_reflectionmethod() -> Stmt {
                 .variadic("args", Some(t_mixed()))
                 .returns(t_mixed())
                 .body(vec![
+                    s_if(
+                        e_binop(e_binop(e_call("func_num_args", vec![]), BinOp::StrictEq, e_int(0)), BinOp::And, e_not(e_binop(e_index(e_this_prop("__f"), e_str("flags")), BinOp::BitAnd, e_int(64)))),
+                        vec![
+                            s_throw(e_new("ArgumentCountError", vec![e_str("ReflectionMethod::invoke() expects at least 1 argument, 0 given")])),
+                        ],
+                        vec![],
+                        None,
+                    ),
                     s_return(e_method_call(e_this(), "__elephc_invoke", vec![e_var("object"), e_var("args"), e_str("invoke")])),
                 ]),
         )
@@ -3368,7 +3417,7 @@ fn decl_class_reflectionmethod() -> Stmt {
                     s_if(
                         e_binop(e_var("entry"), BinOp::StrictEq, e_null()),
                         vec![
-                            s_throw(e_new("ReflectionException", vec![e_binop(e_binop(e_binop(e_binop(e_str("Method "), BinOp::Concat, e_index(e_this_prop("__c"), e_str("n"))), BinOp::Concat, e_str("::")), BinOp::Concat, e_index(e_this_prop("__f"), e_str("n"))), BinOp::Concat, e_str(" does not have a prototype"))])),
+                            s_throw(e_new("ReflectionException", vec![e_binop(e_binop(e_binop(e_binop(e_str("Method "), BinOp::Concat, e_index(e_this_prop("__s"), e_str("n"))), BinOp::Concat, e_str("::")), BinOp::Concat, e_index(e_this_prop("__f"), e_str("n"))), BinOp::Concat, e_str(" does not have a prototype"))])),
                         ],
                         vec![],
                         None,
@@ -3488,7 +3537,7 @@ fn decl_class_reflectionparameter() -> Stmt {
         )
         .method(
             method("__elephc_bind")
-                .param("fn", t_class("ReflectionFunctionAbstract"))
+                .param("fn", t_mixed())
                 .param("f", t_mixed())
                 .param("c", t_mixed())
                 .param("i", TypeExpr::Int)
@@ -3555,7 +3604,7 @@ fn decl_class_reflectionparameter() -> Stmt {
                         ),
                     ]),
                     ),
-                    s_expr(e_method_call(e_this(), "__elephc_bind", vec![e_var("fn"), e_var("f"), e_method_call(e_var("fn"), "__elephc_scope", vec![]), e_var("at")])),
+                    s_expr(e_method_call(e_this(), "__elephc_bind", vec![e_var("function"), e_var("f"), e_method_call(e_var("fn"), "__elephc_scope", vec![]), e_var("at")])),
                 ]),
         )
         .method(
@@ -3587,17 +3636,36 @@ fn decl_class_reflectionparameter() -> Stmt {
                 ]),
         )
         .method(
+            method("__elephc_scope")
+                .protected()
+                .returns(t_mixed())
+                .body(vec![
+                    s_return(e_null_coalesce(e_this_prop("__c"), e_ternary(e_call("isset", vec![e_index(e_this_prop("__f"), e_str("scope"))]), e_call("__elephc_refl_class", vec![e_index(e_this_prop("__f"), e_str("scope"))]), e_null()))),
+                ]),
+        )
+        .method(
             method("getDeclaringFunction")
                 .returns(t_class("ReflectionFunctionAbstract"))
                 .body(vec![
-                    s_return(e_this_prop("__fn")),
+                    s_if(
+                        e_binop(e_binop(e_this_prop("__c"), BinOp::StrictEq, e_null()), BinOp::And, e_call("isset", vec![e_index(e_this_prop("__f"), e_str("scope"))])),
+                        vec![
+                            s_assign("made", e_call("__elephc_refl_op_alloc", vec![e_str("ReflectionMethod")])),
+                            s_expr(e_method_call(e_var("made"), "__elephc_abstract", vec![e_method_call(e_this(), "__elephc_scope", vec![]), e_this_prop("__f")])),
+                            s_return(e_var("made")),
+                        ],
+                        vec![],
+                        None,
+                    ),
+                    s_return(e_ternary(e_instance_of(e_this_prop("__fn"), "ReflectionFunctionAbstract"), e_this_prop("__fn"), e_call("__elephc_refl_parameter_owner", vec![e_this_prop("__fn")]))),
                 ]),
         )
         .method(
             method("getDeclaringClass")
                 .returns(t_nullable(t_class("ReflectionClass")))
                 .body(vec![
-                    s_return(e_ternary(e_binop(e_this_prop("__c"), BinOp::StrictEq, e_null()), e_null(), e_call("__elephc_refl_make_class", vec![e_index(e_this_prop("__c"), e_str("n"))]))),
+                    s_assign("class", e_method_call(e_this(), "__elephc_scope", vec![])),
+                    s_return(e_ternary(e_binop(e_var("class"), BinOp::StrictEq, e_null()), e_null(), e_call("__elephc_refl_make_class", vec![e_index(e_var("class"), e_str("n"))]))),
                 ]),
         )
         .method(
@@ -3606,24 +3674,16 @@ fn decl_class_reflectionparameter() -> Stmt {
                 .returns(t_nullable(t_class("ReflectionClass")))
                 .body(vec![
                     s_expr(e_call("__elephc_builtin_deprecated", vec![e_str("Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead")])),
-                    s_assign("type", e_method_call(e_this(), "getType", vec![])),
+                    s_assign("type", e_null_coalesce(e_index(e_this_prop("__p"), e_str("t")), e_null())),
                     s_if(
-                        e_binop(e_var("type"), BinOp::StrictEq, e_null()),
+                        e_binop(e_binop(e_var("type"), BinOp::StrictEq, e_null()), BinOp::Or, e_binop(e_binop(e_call("strpos", vec![e_var("type"), e_str("&")]), BinOp::StrictNotEq, e_bool(false)), BinOp::And, e_binop(e_call("strpos", vec![e_var("type"), e_str("|")]), BinOp::StrictEq, e_bool(false)))),
                         vec![
                             s_return(e_null()),
                         ],
                         vec![],
                         None,
                     ),
-                    s_if(
-                        e_instance_of(e_var("type"), "ReflectionIntersectionType"),
-                        vec![
-                            s_return(e_null()),
-                        ],
-                        vec![],
-                        None,
-                    ),
-                    s_foreach(e_call("__elephc_refl_type_members", vec![e_method_call(e_var("type"), "__toString", vec![])]), None, "name", vec![
+                    s_foreach(e_call("__elephc_refl_type_members", vec![e_var("type")]), None, "name", vec![
                         s_if(
                             e_binop(e_index(e_var("name"), e_int(0)), BinOp::StrictEq, e_str("?")),
                             vec![
@@ -3635,8 +3695,9 @@ fn decl_class_reflectionparameter() -> Stmt {
                         s_if(
                             e_binop(e_binop(e_binop(e_var("name"), BinOp::StrictEq, e_str("self")), BinOp::Or, e_binop(e_var("name"), BinOp::StrictEq, e_str("parent"))), BinOp::Or, e_binop(e_var("name"), BinOp::StrictEq, e_str("static"))),
                             vec![
+                                s_assign("class", e_method_call(e_this(), "__elephc_scope", vec![])),
                                 s_if(
-                                    e_binop(e_this_prop("__c"), BinOp::StrictEq, e_null()),
+                                    e_binop(e_var("class"), BinOp::StrictEq, e_null()),
                                     vec![
                                         s_throw(e_new("ReflectionException", vec![e_binop(e_binop(e_str("Parameter uses \""), BinOp::Concat, e_var("name")), BinOp::Concat, e_str("\" as type but function is not a class member"))])),
                                     ],
@@ -3647,19 +3708,19 @@ fn decl_class_reflectionparameter() -> Stmt {
                                     e_binop(e_var("name"), BinOp::StrictEq, e_str("parent")),
                                     vec![
                                         s_if(
-                                            e_not(e_call("isset", vec![e_index(e_this_prop("__c"), e_str("parent"))])),
+                                            e_not(e_call("isset", vec![e_index(e_var("class"), e_str("parent"))])),
                                             vec![
                                                 s_throw(e_new("ReflectionException", vec![e_str("Parameter uses \"parent\" as type although class does not have a parent")])),
                                             ],
                                             vec![],
                                             None,
                                         ),
-                                        s_return(e_call("__elephc_refl_make_class", vec![e_index(e_this_prop("__c"), e_str("parent"))])),
+                                        s_return(e_call("__elephc_refl_make_class", vec![e_index(e_var("class"), e_str("parent"))])),
                                     ],
                                     vec![],
                                     None,
                                 ),
-                                s_return(e_call("__elephc_refl_make_class", vec![e_index(e_this_prop("__c"), e_str("n"))])),
+                                s_return(e_call("__elephc_refl_make_class", vec![e_index(e_var("class"), e_str("n"))])),
                             ],
                             vec![],
                             None,
@@ -5453,7 +5514,7 @@ fn decl_class_reflectionclass() -> Stmt {
                     s_assign("out", e_binop(e_var("out"), BinOp::Concat, e_ternary(e_binop(e_this_prop("__o"), BinOp::StrictNotEq, e_null()), e_binop(e_var("indent"), BinOp::Concat, e_str("Object of class [ ")), e_binop(e_binop(e_var("indent"), BinOp::Concat, e_index(e_var("kinds"), e_index(e_var("c"), e_str("kind")))), BinOp::Concat, e_str(" [ "))))),
                     s_assign("out", e_binop(e_var("out"), BinOp::Concat, e_ternary(e_call("isset", vec![e_index(e_var("c"), e_str("int"))]), e_binop(e_binop(e_str("<internal"), BinOp::Concat, e_ternary(e_call("isset", vec![e_index(e_var("c"), e_str("ext"))]), e_binop(e_str(":"), BinOp::Concat, e_index(e_var("c"), e_str("ext"))), e_str(""))), BinOp::Concat, e_str("> ")), e_str("<user> ")))),
                     s_if(
-                        e_binop(e_binop(e_binop(e_index(e_var("c"), e_str("kind")), BinOp::StrictNotEq, e_str("i")), BinOp::And, e_binop(e_index(e_var("c"), e_str("kind")), BinOp::StrictNotEq, e_str("t"))), BinOp::And, e_binop(e_call("__elephc_refl_is_a", vec![e_var("c"), e_str("Traversable")]), BinOp::Or, e_call("__elephc_refl_is_hooked", vec![e_var("c")]))),
+                        e_binop(e_call("__elephc_refl_is_hooked", vec![e_var("c")]), BinOp::Or, e_binop(e_binop(e_binop(e_index(e_var("c"), e_str("kind")), BinOp::StrictNotEq, e_str("i")), BinOp::And, e_binop(e_index(e_var("c"), e_str("kind")), BinOp::StrictNotEq, e_str("t"))), BinOp::And, e_call("__elephc_refl_is_a", vec![e_var("c"), e_str("Traversable")]))),
                         vec![
                             s_assign("out", e_binop(e_var("out"), BinOp::Concat, e_str("<iterateable> "))),
                         ],

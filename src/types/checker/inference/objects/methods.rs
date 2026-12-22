@@ -1203,6 +1203,11 @@ impl Checker {
         env: &TypeEnv,
         allow_by_ref_spread: bool,
     ) -> Result<PhpType, CompileError> {
+        if let Some(access) = crate::types::parent_hooks::plain_parent_access(
+            &self.classes, self.current_class.as_deref(), receiver, method, args, expr.span,
+        ) {
+            return self.infer_type(&access, env);
+        }
         let named_class = match receiver.written_class_receiver() {
             StaticReceiver::Named(name) => Some(name.as_str().to_string()),
             StaticReceiver::Self_ | StaticReceiver::Static => self.current_class.clone(),

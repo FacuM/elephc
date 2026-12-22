@@ -97,7 +97,7 @@ pub(super) fn callback_binding_may_throw(callback: &Expr) -> bool {
     };
     params.iter().any(|(_, hint, default, by_ref)| {
         !*by_ref
-            && matches!(hint, Some(TypeExpr::Int | TypeExpr::Float | TypeExpr::Str | TypeExpr::Bool))
+            && matches!(hint, Some(TypeExpr::Int | TypeExpr::Float | TypeExpr::Str | TypeExpr::Bool | TypeExpr::True))
             && !matches!(default, Some(Expr { kind: ExprKind::Null, .. }))
     })
 }
@@ -383,6 +383,11 @@ pub(in crate::optimize) fn instance_property_read_effect(
         effect = effect.with_side_effects().with_may_throw().with_writes_globals();
     }
     effect
+}
+
+/// Returns whether the expression under analysis belongs to a class body.
+pub(super) fn inside_class() -> bool {
+    ACTIVE_CLASS_EFFECT_CONTEXT.with(|slot| slot.borrow().is_some())
 }
 
 /// One statically-bounded receiver class set for instance effect dispatch.

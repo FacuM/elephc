@@ -804,18 +804,22 @@ pub(super) fn lower_late_static_new(
             ctx.promote_local_mixed_ref_cell(local_name, Some(place.span));
         }
     }
+    let handle = super::object_construction::reserve_object_handle(ctx, args, expr.span);
     let mut operands = vec![class_name.value];
     operands.extend(lower_args(ctx, args));
     let metadata = format!("{fallback_class}|{fallback_class}");
     let data = ctx.intern_class_name(&metadata);
-    ctx.emit_value(
+    super::object_construction::return_object_handle(ctx, handle, expr.span);
+    let object = ctx.emit_value(
         Op::DynamicObjectNew,
-        operands,
+        operands.clone(),
         Some(Immediate::Data(data)),
         PhpType::Object(fallback_class.to_string()),
         Op::DynamicObjectNew.default_effects(),
         Some(expr.span),
-    )
+    );
+    super::release_owned_call_arg_temporaries(ctx, &operands[1..], None, &ReturnArgAlias::None, expr.span);
+    object
 }
 
 /// Lowers a residual magic constant.

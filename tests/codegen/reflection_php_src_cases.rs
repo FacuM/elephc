@@ -4125,8 +4125,7 @@ try {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "an undefined class, property or variable is a compile-time error"]
-fn test_php_src_reflection_reflectionclass_tostring_008() {
+    fn test_php_src_reflection_reflectionclass_tostring_008() {
     let out = run_case(r#"<?php
 
 interface IHookedDemo {
@@ -5078,8 +5077,7 @@ var_dump($obj->isTemporary());
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "object handles are not reused, so the dumped #N differs"]
-fn test_php_src_reflection_reflectionfiber_backtrace() {
+    fn test_php_src_reflection_reflectionfiber_backtrace() {
     let out = run_case(r#"<?php
 
 function suspend_fiber(): void {
@@ -5147,8 +5145,7 @@ $reflection->getTrace();
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "object handles are not reused, so the dumped #N differs"]
-fn test_php_src_reflection_reflectionfiber_bug_gh11121_1() {
+    fn test_php_src_reflection_reflectionfiber_bug_gh11121_1() {
     let out = run_case(r#"<?php
 function f() {
     Fiber::suspend();
@@ -5171,8 +5168,7 @@ $f->resume();
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "object handles are not reused, so the dumped #N differs"]
-fn test_php_src_reflection_reflectionfiber_bug_gh11121_2() {
+    fn test_php_src_reflection_reflectionfiber_bug_gh11121_2() {
     let out = run_case(r#"<?php
 
 function f() {
@@ -6921,8 +6917,7 @@ var_dump($reflection->getDocComment());
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "an incompatible override is a compile-time error"]
-fn test_php_src_reflection_reflectionmethod_getmodifiers_basic() {
+    fn test_php_src_reflection_reflectionmethod_getmodifiers_basic() {
     let out = run_case(r#"<?php
 
 function reflectMethodModifiers($class) {
@@ -7258,8 +7253,7 @@ try {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "$this in a static method is a compile-time error"]
-fn test_php_src_reflection_reflectionmethod_invokeargs_error3() {
+    fn test_php_src_reflection_reflectionmethod_invokeargs_error3() {
     let out = run_case(r#"<?php
 
 class TestClass {
@@ -7329,8 +7323,7 @@ try {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "$this in a static method is a compile-time error"]
-fn test_php_src_reflection_reflectionmethod_invoke_basic() {
+    fn test_php_src_reflection_reflectionmethod_invoke_basic() {
     let out = run_case(r#"<?php
 
 class TestClass {
@@ -7640,8 +7633,7 @@ $protectedStatic->invokeArgs(NULL, array(NULL));
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "an incompatible override is a compile-time error"]
-fn test_php_src_reflection_reflectionmethod_tentative_return_type() {
+    fn test_php_src_reflection_reflectionmethod_tentative_return_type() {
     let out = run_case(r#"<?php
 
 class MyDateTimeZone extends DateTimeZone
@@ -7672,8 +7664,7 @@ printInfo(new ReflectionMethod(FileSystemIterator::class, 'current'));
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "an undefined class, property or variable is a compile-time error"]
-fn test_php_src_reflection_reflectionnamedtype() {
+    fn test_php_src_reflection_reflectionnamedtype() {
     let out = run_case(r#"<?php
 
 function testInternalTypes(?Traversable $traversable): ?string {
@@ -8247,8 +8238,7 @@ echo "done\n";
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "an undefined class, property or variable is a compile-time error"]
-fn test_php_src_reflection_reflectionparameter_002() {
+    fn test_php_src_reflection_reflectionparameter_002() {
     let out = run_case(r#"<?php
 class ReflectTestClass {
     public static function staticMethod(&$paramOne, $anotherParam) {
@@ -8298,8 +8288,7 @@ echo "done\n";
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "an undefined class, property or variable is a compile-time error"]
-fn test_php_src_reflection_reflectionparameter_003() {
+    fn test_php_src_reflection_reflectionparameter_003() {
     let out = run_case(r#"<?php
 
 class ReflectTestClass {
@@ -8539,8 +8528,7 @@ foreach($reflect->getParameters() as $key => $value) {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "closure scope is not rebound at run time"]
-fn test_php_src_reflection_reflectionparameter_getclass_self_parent_closure() {
+    fn test_php_src_reflection_reflectionparameter_getclass_self_parent_closure() {
     let out = run_case(r#"<?php
 
 $fn1 = function(self $x) {};
@@ -10022,8 +10010,7 @@ var_dump(Foo::Bar->value);
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "an undefined class, property or variable is a compile-time error"]
-fn test_php_src_reflection_reflectionproperty_tostring_001() {
+    fn test_php_src_reflection_reflectionproperty_tostring_001() {
     let out = run_case(r#"<?php
 
 interface IHookedDemo {
@@ -11047,8 +11034,7 @@ echo "Done\n";
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "object handles are not reused, so the dumped #N differs"]
-fn test_php_src_reflection_bug39884() {
+    fn test_php_src_reflection_bug39884() {
     let out = run_case(r#"<?php
 class stubParamTest
 {
@@ -12145,8 +12131,7 @@ foreach ($class->getMethods() as $method) {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "object handles are not reused, so the dumped #N differs"]
-fn test_php_src_reflection_bug69802() {
+    fn test_php_src_reflection_bug69802() {
     let out = run_case(r#"<?php
 $f = function(stdClass $x): stdClass {};
 $r = new ReflectionMethod($f, '__invoke');
@@ -13198,8 +13183,7 @@ var_dump(
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "closure scope is not rebound at run time"]
-fn test_php_src_reflection_closures_bound_getdeclaringfunction() {
+    fn test_php_src_reflection_closures_bound_getdeclaringfunction() {
     let out = run_case(r#"<?php
 
 class A {}
@@ -13590,8 +13574,7 @@ foreach ((new ReflectionClass(C::class))->getProperties() as $r) {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "closures inside attribute arguments keep no doc comment"]
-fn test_php_src_reflection_gh20895() {
+    fn test_php_src_reflection_gh20895() {
     let out = run_case(r#"<?php
 
 /** Foo */
@@ -15528,8 +15511,7 @@ test($scope, Test::class, 'changedProp');
 
 /// Replays php-src `ext/reflection/tests/property_hooks/test.phpt`.
 #[test]
-    #[ignore = "an undefined class, property or variable is a compile-time error"]
-fn test_php_src_reflection_property_hooks_hook_guard() {
+    fn test_php_src_reflection_property_hooks_hook_guard() {
     let out = run_case(r#"<?php
 
 class A {
@@ -15974,8 +15956,7 @@ var_dump($r->getName());
 
 /// Replays php-src `ext/reflection/tests/types/test.phpt`.
 #[test]
-    #[ignore = "an undefined class, property or variable is a compile-time error"]
-fn test_php_src_reflection_types_reflectiontype_002() {
+    fn test_php_src_reflection_types_reflectiontype_002() {
     let out = run_case(r#"<?php
 
 $closure = function(Test $x): Test2 { return new Test2($x); };
@@ -15991,8 +15972,7 @@ var_dump($rt->getName(), $rrt->getName());
 
 /// Replays php-src `ext/reflection/tests/types/test.phpt`.
 #[test]
-    #[ignore = "type declarations keep the declared class case, and `true` is `bool`"]
-fn test_php_src_reflection_types_reflectiontype_possible_types() {
+    fn test_php_src_reflection_types_reflectiontype_possible_types() {
     let out = run_case(r#"<?php
 
 $functions = [
@@ -16070,8 +16050,7 @@ foreach ((new ReflectionClass(C::class))->getMethods() as $method) {
 
 /// Replays php-src `ext/reflection/tests/types/test.phpt`.
 #[test]
-    #[ignore = "type declarations keep the declared class case, and `true` is `bool`"]
-fn test_php_src_reflection_types_dnf_types() {
+    fn test_php_src_reflection_types_dnf_types() {
     let out = run_case(r#"<?php
 
 function dumpType(ReflectionType $rt, int $indent = 0) {
@@ -16118,8 +16097,7 @@ dumpType($rp->getType());
 
 /// Replays php-src `ext/reflection/tests/types/test.phpt`.
 #[test]
-    #[ignore = "type declarations keep the declared class case, and `true` is `bool`"]
-fn test_php_src_reflection_types_dnf_types_with_null() {
+    fn test_php_src_reflection_types_dnf_types_with_null() {
     let out = run_case(r#"<?php
 
 function dumpType(ReflectionType $rt, int $indent = 0) {
@@ -16166,8 +16144,7 @@ dumpType($rp->getType());
 
 /// Replays php-src `ext/reflection/tests/types/test.phpt`.
 #[test]
-    #[ignore = "type declarations keep the declared class case, and `true` is `bool`"]
-fn test_php_src_reflection_types_intersection_types() {
+    fn test_php_src_reflection_types_intersection_types() {
     let out = run_case(r#"<?php
 
 function dumpType(ReflectionIntersectionType $rt) {
@@ -16268,8 +16245,7 @@ dumpType((new ReflectionFunction('foo'))->getParameters()[0]->getType());
 
 /// Replays php-src `ext/reflection/tests/types/test.phpt`.
 #[test]
-    #[ignore = "type declarations keep the declared class case, and `true` is `bool`"]
-fn test_php_src_reflection_types_union_types() {
+    fn test_php_src_reflection_types_union_types() {
     let out = run_case(r#"<?php
 
 function dumpType(ReflectionUnionType $rt) {

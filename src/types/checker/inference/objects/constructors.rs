@@ -71,7 +71,8 @@ impl Checker {
             ));
         }
         if !self.classes.contains_key(class_name.as_str()) {
-            if self.eval_barrier_active {
+            // The engine looks the class up when the expression runs; lowering throws then.
+            if self.eval_barrier_active || crate::reflection_prelude::active() {
                 self.infer_eval_barrier_dynamic_constructor_args(args, expr, env)?;
                 return Ok(PhpType::Mixed);
             }
@@ -405,9 +406,9 @@ impl Checker {
     ///
     /// `tidyNode`'s constructor is declared private by the extension and the php-src
     /// corpus asserts the runtime `Call to private tidyNode::__construct()` fatal. Other
-    /// classes keep elephc's compile-time rejection.
+    /// classes keep elephc's compile-time rejection, unless the program reflects.
     fn defers_private_constructor_to_runtime(&self, class_name: &str) -> bool {
-        elephc_builtin_contract::lookup_class(class_name).is_some_and(|contract| {
+        crate::reflection_prelude::active() || elephc_builtin_contract::lookup_class(class_name).is_some_and(|contract| {
             contract.module == elephc_builtin_contract::PhpModule::Tidy
                 && contract.name == "tidyNode"
         })

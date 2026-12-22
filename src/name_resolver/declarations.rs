@@ -523,7 +523,8 @@ fn resolve_methods(
                 return_type: method
                     .return_type
                     .as_ref()
-                    .map(|ty| resolve_type_expr(ty, namespace, imports, symbols)),
+                    .map(|ty| resolve_type_expr(ty, namespace, imports, symbols))
+                    .or_else(|| implicit_return_type(&method.name)),
                 body,
                 attributes: resolve_attribute_groups(
                     &method.attributes,
@@ -535,6 +536,14 @@ fn resolve_methods(
             })
         })
         .collect()
+}
+
+/// Returns the type PHP gives a method that writes none: `__toString()` returns `string`.
+///
+/// Only a program that reflects sees it; the others keep the checker's own inference.
+fn implicit_return_type(method: &str) -> Option<crate::parser::ast::TypeExpr> {
+    (crate::reflection_prelude::active() && method.eq_ignore_ascii_case("__toString"))
+        .then_some(crate::parser::ast::TypeExpr::Str)
 }
 
 /// Resolves a slice of class constants by resolving their value expressions

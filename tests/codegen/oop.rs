@@ -127,6 +127,8 @@ pub(super) fn compile_reflection_dump(source: &str) -> String {
 
 #[path = "oop/reflection_builtin_invocation.rs"]
 mod reflection_builtin_invocation;
+#[path = "oop/reflection_declarations.rs"]
+mod reflection_declarations;
 #[path = "oop/reflection_live_state.rs"]
 mod reflection_live_state;
 #[path = "oop/runtime_class_dispatch.rs"]

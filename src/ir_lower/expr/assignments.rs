@@ -854,6 +854,10 @@ pub(super) fn lower_inc_dec(
     expr: &Expr,
 ) -> LoweredValue {
     crate::ir_lower::entry_locals::prepare_process_local_for_write(ctx, name);
+    if ctx.local_type_fact(name).is_none() && !ctx.local_slots.contains_key(name) && !entry_initialized_local(ctx, name) {
+        let null = lower_undefined_variable_read(ctx, name, expr);
+        ctx.store_local(name, null, PhpType::Void, Some(expr.span));
+    }
     let old = ctx.load_local(name, Some(expr.span));
     let existing_type = ctx.local_type(name);
     let op = if increment { BinOp::Add } else { BinOp::Sub };

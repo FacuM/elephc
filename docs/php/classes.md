@@ -485,6 +485,26 @@ $n->value = "  Ada  ";
 echo $n->value; // Ada
 ```
 
+A hook that overrides an inherited one can call the parent's with `parent::$prop::get()` and `parent::$prop::set($value)`. When the parent property has no such hook, they read and write the stored value:
+
+```php
+<?php
+class Name {
+    public string $value = "";
+}
+
+class LoudName extends Name {
+    public string $value {
+        get => strtoupper(parent::$value::get());
+        set { parent::$value::set(trim($value)); }
+    }
+}
+
+$n = new LoudName();
+$n->value = "  Ada  ";
+echo $n->value; // ADA
+```
+
 Rules:
 
 - A virtual property with a `get` hook but no `set` hook is read-only. Writing it is a compile-time error. A backed getter-only property retains its implicit write operation.

@@ -91,7 +91,10 @@ pub(crate) fn engine_method(description: &str) -> Option<&str> {
 
 /// Returns whether the program wrote `stmt`, as opposed to a prelude parsed or built by the compiler.
 pub(crate) fn is_program_source(stmt: &Stmt) -> bool {
-    stmt.source_mode != crate::source::SourceMode::Internal && stmt.span.is_from_source()
+    // Some preludes keep PHP's mode for their run-time checks and mark themselves with the
+    // position of the opening tag, where no declaration can start.
+    let opening_tag = (stmt.span.line, stmt.span.col) == (1, 1);
+    stmt.source_mode != crate::source::SourceMode::Internal && stmt.span.is_from_source() && !opening_tag
 }
 
 /// Returns whether code outside the reflectors can run a function through one of them.
