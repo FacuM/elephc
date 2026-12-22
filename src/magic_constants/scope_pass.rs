@@ -190,7 +190,7 @@ impl Pass for ScopePass {
     /// Done per physical file, where the lexical owner is still known; every later pass then
     /// sees an ordinary `?T` parameter, so a passed or defaulted null arrives as null.
     ///
-    /// A by-reference parameter keeps its declared type and only gets the deprecation: a `?T`
+    /// A by-reference scalar or array parameter keeps its declared type and only gets the deprecation: a `?T`
     /// reference parameter needs nullable storage in every caller variable, so widening it
     /// would refuse `int &$r = null` called with an `int` local, which compiles today.
     ///
@@ -225,7 +225,10 @@ impl Pass for ScopePass {
                 ),
             ));
         }
-        if by_ref || exported {
+        // A nullable object is stored like the object, so a class type widens by reference too.
+        let class_type = matches!(&ty, TypeExpr::Named(name)
+            if !["iterable", "callable", "object"].iter().any(|builtin| name.as_str().eq_ignore_ascii_case(builtin)));
+        if (by_ref && !class_type) || exported {
             ty
         } else {
             widened

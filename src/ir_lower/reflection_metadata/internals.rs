@@ -63,8 +63,10 @@ pub(crate) const STANDARD_CLASSES: &[&str] = &[
 impl Builder<'_> {
     /// Returns extension records and the builtin function records the program can reach.
     pub(super) fn internal_records(&mut self, usage: &crate::prelude_prune::usage::Usage) -> Vec<(String, Value)> {
-        let whole = ["getfunctions", "getclosure"].iter().any(|method| usage.methods.contains(*method))
-            && usage.classes.contains("reflectionextension");
+        let whole = (["getfunctions", "getclosure"].iter().any(|method| usage.methods.contains(*method))
+            && usage.classes.contains("reflectionextension"))
+            // The names this function returns are reflected through a runtime string.
+            || usage.functions.contains("get_defined_functions");
         let mut out = Vec::new();
         let mut extensions: BTreeMap<PhpModule, [Vec<Value>; 3]> = BTreeMap::new();
         for contract in elephc_builtin_contract::contracts() {
@@ -79,12 +81,12 @@ impl Builder<'_> {
             let record = self.builtin_function(contract);
             out.push((format!("{key}()"), record));
         }
-        if usage.literals.contains("extract") {
+        if whole || usage.literals.contains("extract") {
             let mut record = Record::default();
             record.set("n", Value::str("extract"));
             record.set("int", Value::Bool(true));
             record.set("ext", Value::str("standard"));
-            engine_signature(&mut record, EXTRACT, Some("int".to_string()));
+            self.engine_signature(&mut record, "extract", EXTRACT, Some("int".to_string()));
             out.push(("extract()".to_string(), record.finish()));
         }
         for class in elephc_builtin_contract::classes() {
@@ -130,7 +132,7 @@ impl Builder<'_> {
         record.set("ext", Value::str(contract.module.registered_name()));
         let required = contract.signature().required_param_count();
         if let Some(params) = engine_parameters(contract.name) {
-            engine_signature(&mut record, params, spec_type(contract.returns).as_ref().map(type_text));
+            self.engine_signature(&mut record, contract.name, params, spec_type(contract.returns).as_ref().map(type_text));
             return record.finish();
         }
         let mut params = Vec::new();
@@ -155,6 +157,43 @@ impl Builder<'_> {
         record.finish()
     }
 
+    /// Stores an engine signature in the record of its function.
+    fn engine_signature(
+        &mut self,
+        record: &mut Record,
+        function: &str,
+        params: &[EngineParameter],
+        returns: Option<String>,
+    ) {
+        let required = params.iter().filter(|param| param.required).count();
+        let records = params.iter().map(|param| self.engine_parameter(function, param)).collect();
+        record.set("req", Value::Int(required as i64));
+        record.set("p", Value::List(records));
+        record.set("ret", Value::opt_str(returns));
+        record.set("var", Value::Bool(params.iter().any(|param| param.variadic)));
+    }
+
+    /// Builds the record of one engine-declared parameter.
+    fn engine_parameter(&mut self, function: &str, param: &EngineParameter) -> Value {
+        let mut record = Record::default();
+        record.set("n", Value::str(param.name));
+        record.set("t", Value::opt_str(param.ty.map(str::to_string)));
+        record.set("ref", Value::Bool(param.prefer_ref || param.by_ref));
+        record.set("prefer", Value::Bool(param.prefer_ref));
+        record.set("opt", Value::Bool(!param.required));
+        record.set("var", Value::Bool(param.variadic));
+        record.set("it", Value::opt_str(param.default.map(str::to_string)));
+        let constant = super::default_constants::default_constant(function, param.name);
+        record.set("dc", Value::opt_str(constant.as_ref().map(|(_, name)| name.to_string())));
+        if param.default.is_some() {
+            // The only engine default below that names no constant is the empty string.
+            let empty = || Expr::new(ExprKind::StringLiteral(String::new()), Span::dummy());
+            let default = constant.map_or_else(empty, |(expr, _)| expr);
+            record.set("dv", self.value(None, &default));
+        }
+        record.finish()
+    }
+
     /// Builds one builtin parameter record, keeping the arginfo spelling of its default.
     fn builtin_parameter(&mut self, contract: &BuiltinContract, param: &ParamSpec, optional: bool) -> Value {
         let mut record = Record::default();
@@ -164,7 +203,10 @@ impl Builder<'_> {
         record.set("prefer", Value::Bool(param.by_ref && contract.name == "array_multisort"));
         record.set("opt", Value::Bool(optional));
         if let Some(default) = param.default.filter(|_| optional) {
-            let (expr, text, constant) = spec_default(default);
+            let (expr, text, constant) = match super::default_constants::default_constant(contract.name, param.name) {
+                Some((expr, name)) => (Some(expr), name.to_string(), Some(name.to_string())),
+                None => spec_default(default),
+            };
             if let Some(expr) = expr {
                 record.set("dv", self.value(None, &expr));
             }
@@ -184,26 +226,13 @@ struct EngineParameter {
     variadic: bool,
     /// `prefer-ref`: a variable is passed by reference, any other value is accepted too.
     prefer_ref: bool,
-}
-
-impl EngineParameter {
-    /// Builds the record of this parameter.
-    fn record(&self) -> Value {
-        let mut record = Record::default();
-        record.set("n", Value::str(self.name));
-        record.set("t", Value::opt_str(self.ty.map(str::to_string)));
-        record.set("ref", Value::Bool(self.prefer_ref));
-        record.set("prefer", Value::Bool(self.prefer_ref));
-        record.set("opt", Value::Bool(!self.required));
-        record.set("var", Value::Bool(self.variadic));
-        record.set("it", Value::opt_str(self.default.map(str::to_string)));
-        record.finish()
-    }
+    /// Only a variable is accepted, by reference.
+    by_ref: bool,
 }
 
 /// A required array parameter, the base the declarations below vary.
 const BY_VALUE: EngineParameter =
-    EngineParameter { name: "array", ty: Some("array"), default: None, required: true, variadic: false, prefer_ref: false };
+    EngineParameter { name: "array", ty: Some("array"), default: None, required: true, variadic: false, prefer_ref: false, by_ref: false };
 
 /// `extract()` writes local variables named at run time, so it exists for reflection only.
 const EXTRACT: &[EngineParameter] = &[
@@ -211,15 +240,6 @@ const EXTRACT: &[EngineParameter] = &[
     EngineParameter { name: "flags", ty: Some("int"), default: Some("EXTR_OVERWRITE"), required: false, ..BY_VALUE },
     EngineParameter { name: "prefix", ty: Some("string"), default: Some("\"\""), required: false, ..BY_VALUE },
 ];
-
-/// Stores a signature in the record of its function.
-fn engine_signature(record: &mut Record, params: &[EngineParameter], returns: Option<String>) {
-    let required = params.iter().filter(|param| param.required).count();
-    record.set("req", Value::Int(required as i64));
-    record.set("p", Value::List(params.iter().map(EngineParameter::record).collect()));
-    record.set("ret", Value::opt_str(returns));
-    record.set("var", Value::Bool(params.iter().any(|param| param.variadic)));
-}
 
 /// Returns the declared parameters of the functions the compiler types more narrowly than PHP.
 fn engine_parameters(function: &str) -> Option<&'static [EngineParameter]> {
@@ -231,7 +251,12 @@ fn engine_parameters(function: &str) -> Option<&'static [EngineParameter]> {
         BY_VALUE,
         EngineParameter { name: "flags", ty: Some("int"), default: Some("SORT_STRING"), required: false, ..BY_VALUE },
     ];
+    const SORT: &[EngineParameter] = &[
+        EngineParameter { by_ref: true, ..BY_VALUE },
+        EngineParameter { name: "flags", ty: Some("int"), default: Some("SORT_REGULAR"), required: false, ..BY_VALUE },
+    ];
     match function {
+        "sort" | "rsort" | "asort" | "arsort" => Some(SORT),
         "array_multisort" => Some(MULTISORT),
         "array_unique" => Some(UNIQUE),
         _ => None,

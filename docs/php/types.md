@@ -509,6 +509,24 @@ Anything else throws PHP's `total(): Argument #1 ($xs) must be of type array, st
 
 A method of a class the compiler provides (`Exception`, SPL, reflection) accepts a `mixed` argument at a nullable or union class parameter such as `?Throwable $previous`, and at an `array` parameter such as the one of `new ArrayIterator($mixed)`. An untyped constructor parameter, which is `mixed` whether or not it has a default, can therefore be forwarded with `parent::__construct(...)` to a typed parent, user-declared or built in. As in PHP, the `TypeError` of such an internal method has no `called in …` suffix.
 
+An object of a wider class can also reach a by-value parameter declared with one of its descendants, or with an interface or class that descends from it. The call checks the object, as in PHP:
+
+```php
+<?php
+function describe(ReflectionNamedType $type): string { return $type->getName(); }
+function f(int $a, int|string $b) {}
+
+foreach ((new ReflectionFunction('f'))->getParameters() as $parameter) {
+    try {
+        echo describe($parameter->getType()), "\n";   // getType() is ?ReflectionType
+    } catch (TypeError $e) {
+        echo "not a named type\n";
+    }
+}
+```
+
+This applies to functions, constructors, static methods and methods no subclass can override differently. A class that shares no descendant with the declared one stays a compile error, because the call could only fail.
+
 **Differences from PHP.** `ArrayIterator` and `ArrayObject` refuse an object with that `TypeError`, where PHP wraps the object's properties (deprecated since PHP 8.5).
 
 **Not covered yet.** A `mixed` value is still rejected at compile time at an `array` return, at a variadic `array ...$xs` parameter, at an `array` parameter of a closure invoked through a `callable` value, at the parameters of an interface method, and at a non-nullable class parameter of a compiler-provided class (`$storage->attach($mixed)`). It is also rejected at the `array` parameter of a method that a subclass overrides when PHP selects the method at run time (`$object->m($mixed)`, `static::m($mixed)`): the check would read the declared signature, while the override may accept more. `parent::m()`, `self::m()` and `ClassName::m()` name the method that runs and are checked. Narrow the value first (`is_array($v)`, `instanceof`) or assign it to a typed local.

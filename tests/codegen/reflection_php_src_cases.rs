@@ -356,7 +356,7 @@ TestDerived::testing();
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "object handles are not reused, so the dumped #N differs"]
 fn test_php_src_reflection_007() {
     let out = run_case(r#"<?php
 
@@ -602,7 +602,7 @@ var_dump($consts["CONNECTION_NORMAL"]);
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "ReflectionExtension reports elephc's INI table and phpinfo sections"]
 fn test_php_src_reflection_015() {
     let out = run_case(r#"<?php
 $ext = new ReflectionExtension("standard");
@@ -614,7 +614,7 @@ var_dump($inis["user_agent"]);
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "needs the dom extension"]
 fn test_php_src_reflection_016() {
     let out = run_case(r#"<?php
 $ext = new ReflectionExtension("dom");
@@ -800,7 +800,7 @@ echo "Done\n";
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "ReflectionExtension reports elephc's INI table and phpinfo sections"]
 fn test_php_src_reflection_026() {
     let out = run_case(r#"<?php
 $r = new ReflectionExtension("reflection");
@@ -817,7 +817,6 @@ echo "\nDone!\n";
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
 fn test_php_src_reflection_027() {
     let out = run_case(r#"<?php
 function foo()
@@ -859,7 +858,7 @@ var_dump($r);
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "an object reaches a reflector class the program never names"]
 fn test_php_src_reflection_reflectionattribute_constructor_001() {
     let out = run_case(r#"<?php
 #[Attribute]
@@ -923,7 +922,7 @@ var_dump($reflection->getAttributes()[0]->newInstance());
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "exception traces and __toString() omit frames below the reflector"]
 fn test_php_src_reflection_reflectionattribute_newinstance_exception() {
     let out = run_case(r#"<?php
 
@@ -1335,8 +1334,8 @@ echo new ReflectionClass("A"), "\n";
 }
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
+/// The compiler reports the declaration's deprecation, so the program does not print it.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
 fn test_php_src_reflection_reflectionclass_export_basic1() {
     let out = run_case(r#"<?php
 Class A {
@@ -1356,7 +1355,7 @@ Class C extends A { }
 define('K', "16 chars long --");
 echo new ReflectionClass("C"), "\n";
 "#, &[], false);
-    assert_format_bytes(&out, b"Deprecated: A::pubf(): Implicitly marking parameter $h as nullable is deprecated, the explicit nullable type must be used instead in %s on line %d\nClass [ <user> class C extends A ] {\n  @@ %s 14-14\n\n  - Constants [0] {\n  }\n\n  - Static properties [0] {\n  }\n\n  - Static methods [0] {\n  }\n\n  - Properties [0] {\n  }\n\n  - Methods [2] {\n    Method [ <user, inherits A> public method privf ] {\n      @@ %s 3 - 3\n\n      - Parameters [1] {\n        Parameter #0 [ <required> Exception $a ]\n      }\n    }\n\n    Method [ <user, inherits A> public method pubf ] {\n      @@ %s 4 - 11\n\n      - Parameters [8] {\n        Parameter #0 [ <required> A $a ]\n        Parameter #1 [ <required> $b ]\n        Parameter #2 [ <optional> ?C $c = NULL ]\n        Parameter #3 [ <optional> $d = K ]\n        Parameter #4 [ <optional> $e = '15 chars long -' ]\n        Parameter #5 [ <optional> $f = NULL ]\n        Parameter #6 [ <optional> $g = false ]\n        Parameter #7 [ <optional> ?array $h = NULL ]\n      }\n    }\n  }\n}\n");
+    assert_format_bytes(&out, b"Class [ <user> class C extends A ] {\n  @@ %s 14-14\n\n  - Constants [0] {\n  }\n\n  - Static properties [0] {\n  }\n\n  - Static methods [0] {\n  }\n\n  - Properties [0] {\n  }\n\n  - Methods [2] {\n    Method [ <user, inherits A> public method privf ] {\n      @@ %s 3 - 3\n\n      - Parameters [1] {\n        Parameter #0 [ <required> Exception $a ]\n      }\n    }\n\n    Method [ <user, inherits A> public method pubf ] {\n      @@ %s 4 - 11\n\n      - Parameters [8] {\n        Parameter #0 [ <required> A $a ]\n        Parameter #1 [ <required> $b ]\n        Parameter #2 [ <optional> ?C $c = NULL ]\n        Parameter #3 [ <optional> $d = K ]\n        Parameter #4 [ <optional> $e = '15 chars long -' ]\n        Parameter #5 [ <optional> $f = NULL ]\n        Parameter #6 [ <optional> $g = false ]\n        Parameter #7 [ <optional> ?array $h = NULL ]\n      }\n    }\n  }\n}\n");
 }
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
@@ -1674,7 +1673,7 @@ foreach ($classes as $class) {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "needs the dom extension"]
 fn test_php_src_reflection_reflectionclass_getextensionname_basic() {
     let out = run_case(r#"<?php
     $rc=new reflectionClass('domDocument');
@@ -1701,7 +1700,7 @@ fn test_php_src_reflection_reflectionclass_getextensionname_variation() {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "needs the dom extension"]
 fn test_php_src_reflection_reflectionclass_getextension_basic() {
     let out = run_case(r#"<?php
     $rc=new reflectionClass('domDocument');
@@ -1812,7 +1811,7 @@ print_r($interfaces);
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "object handles are not reused, so the dumped #N differs"]
 fn test_php_src_reflection_reflectionclass_getinterfaces_003() {
     let out = run_case(r#"<?php
 
@@ -2575,7 +2574,6 @@ showInfo("doesNotexist::doesNotExist");
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
 fn test_php_src_reflection_reflectionclass_getproperty_anonymous_class() {
     let out = run_case(r#"<?php
 
@@ -3120,7 +3118,7 @@ foreach ($reflection->getParameters() as $parameter) {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "an undefined class, property or variable is a compile-time error"]
 fn test_php_src_reflection_reflectionclass_iscloneable_001() {
     let out = run_case(r#"<?php
 
@@ -3593,7 +3591,7 @@ var_dump($rc->isSubclassOf('X'));
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "anonymous classes exist before their expression runs"]
 fn test_php_src_reflection_reflectionclass_issubclassof_error2() {
     let out = run_case(r#"<?php
 class X {
@@ -3737,7 +3735,7 @@ try {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "exception traces and __toString() omit frames below the reflector"]
 fn test_php_src_reflection_reflectionclass_newinstanceargs_002() {
     let out = run_case(r#"<?php
 class A {
@@ -3755,7 +3753,7 @@ var_dump($a);
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "object handles are not reused, so the dumped #N differs"]
 fn test_php_src_reflection_reflectionclass_newinstancewithoutconstructor() {
     let out = run_case(r#"<?php
 class Foo
@@ -3959,7 +3957,7 @@ try {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "a static property cannot be bound to another by reference"]
 fn test_php_src_reflection_reflectionclass_setstaticpropertyvalue_003() {
     let out = run_case(r#"<?php
 
@@ -4127,7 +4125,7 @@ try {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "an undefined class, property or variable is a compile-time error"]
 fn test_php_src_reflection_reflectionclass_tostring_008() {
     let out = run_case(r#"<?php
 
@@ -4539,7 +4537,7 @@ var_dump((new ReflectionEnumBackedCase(StringEnum::class, 'Foo'))->getBackingVal
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "a runtime constant in a typed class constant or enum case is evaluated at compile time"]
 fn test_php_src_reflection_reflectionenumbackedcase_getbackingvalue_002() {
     let out = run_case(r#"<?php
 enum Inm:int {
@@ -5080,7 +5078,7 @@ var_dump($obj->isTemporary());
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "object handles are not reused, so the dumped #N differs"]
 fn test_php_src_reflection_reflectionfiber_backtrace() {
     let out = run_case(r#"<?php
 
@@ -5149,7 +5147,7 @@ $reflection->getTrace();
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "object handles are not reused, so the dumped #N differs"]
 fn test_php_src_reflection_reflectionfiber_bug_gh11121_1() {
     let out = run_case(r#"<?php
 function f() {
@@ -5173,7 +5171,7 @@ $f->resume();
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "object handles are not reused, so the dumped #N differs"]
 fn test_php_src_reflection_reflectionfiber_bug_gh11121_2() {
     let out = run_case(r#"<?php
 
@@ -5279,7 +5277,7 @@ var_dump($reflection->getTrace());
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "exception traces and __toString() omit frames below the reflector"]
 fn test_php_src_reflection_reflectionfiber_notrace_2() {
     let out = run_case(r#"<?php
 
@@ -5375,7 +5373,7 @@ try {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "closure scope is not rebound at run time"]
 fn test_php_src_reflection_reflectionfunction_getclosurecalledclass() {
     let out = run_case(r#"<?php
 class A {
@@ -5488,7 +5486,7 @@ echo "Done!\n";
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "reference slots in arrays are not marked or shared as in the engine"]
 fn test_php_src_reflection_reflectionfunction_getclosureusedvariables() {
     let out = run_case(r#"<?php
 $reflector = new ReflectionFunction("strlen");
@@ -5733,7 +5731,7 @@ var_dump($rc->isDeprecated());
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "a first-class callable cannot target __call()"]
 fn test_php_src_reflection_reflectionfunction_isdeprecated_magic_call() {
     let out = run_case(r#"<?php
 
@@ -5795,7 +5793,7 @@ var_dump($r->isDeprecated());
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "get_defined_functions() has no disabled functions"]
 fn test_php_src_reflection_reflectionfunction_isdisabled_basic() {
     let out = run_case(r#"<?php
 try {
@@ -5878,7 +5876,6 @@ var_dump((new ReflectionFunction('test3'))->isVariadic());
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
 fn test_php_src_reflection_reflectiongenerator_after_termination() {
     let out = run_case(r#"<?php
 
@@ -5911,7 +5908,7 @@ foreach ($gens as $gen) {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "object handles are not reused, so the dumped #N differs"]
 fn test_php_src_reflection_reflectiongenerator_basic() {
     let out = run_case(r#"<?php
 
@@ -5951,7 +5948,6 @@ foreach ($gens as $gen) {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
 fn test_php_src_reflection_reflectiongenerator_getfunction() {
     let out = run_case(r#"<?php
 
@@ -6018,7 +6014,7 @@ var_dump((new ReflectionGenerator($gen))->getTrace());
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "a function cannot capture an undefined variable by reference"]
 fn test_php_src_reflection_reflectiongenerator_in_generator() {
     let out = run_case(r#"<?php
 
@@ -6435,7 +6431,7 @@ var_dump($methodInfo->isConstructor());
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "exception traces and __toString() omit frames below the reflector"]
 fn test_php_src_reflection_reflectionmethod_constructor_error1() {
     let out = run_case(r#"<?php
 
@@ -6601,7 +6597,6 @@ var_dump(ReflectionMethod::createFromMethodName('C::a')->name);
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
 fn test_php_src_reflection_reflectionmethod_createfrommethodname_anonymous_class() {
     let out = run_case(r#"<?php
 
@@ -6926,7 +6921,7 @@ var_dump($reflection->getDocComment());
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "an incompatible override is a compile-time error"]
 fn test_php_src_reflection_reflectionmethod_getmodifiers_basic() {
     let out = run_case(r#"<?php
 
@@ -7090,7 +7085,7 @@ var_dump($methodInfo->getStaticVariables());
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "reference slots in arrays are not marked or shared as in the engine"]
 fn test_php_src_reflection_reflectionmethod_getstaticvariables_basic_extra_bleed() {
     let out = run_case(r#"<?php
 
@@ -7207,7 +7202,7 @@ try {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "exception traces and __toString() omit frames below the reflector"]
 fn test_php_src_reflection_reflectionmethod_invokeargs_error1() {
     let out = run_case(r#"<?php
 
@@ -7263,7 +7258,7 @@ try {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "$this in a static method is a compile-time error"]
 fn test_php_src_reflection_reflectionmethod_invokeargs_error3() {
     let out = run_case(r#"<?php
 
@@ -7334,7 +7329,7 @@ try {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "$this in a static method is a compile-time error"]
 fn test_php_src_reflection_reflectionmethod_invoke_basic() {
     let out = run_case(r#"<?php
 
@@ -7478,7 +7473,7 @@ try {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "exception traces and __toString() omit frames below the reflector"]
 fn test_php_src_reflection_reflectionmethod_invoke_error2() {
     let out = run_case(r#"<?php
 
@@ -7645,7 +7640,7 @@ $protectedStatic->invokeArgs(NULL, array(NULL));
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "an incompatible override is a compile-time error"]
 fn test_php_src_reflection_reflectionmethod_tentative_return_type() {
     let out = run_case(r#"<?php
 
@@ -7677,7 +7672,7 @@ printInfo(new ReflectionMethod(FileSystemIterator::class, 'current'));
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "an undefined class, property or variable is a compile-time error"]
 fn test_php_src_reflection_reflectionnamedtype() {
     let out = run_case(r#"<?php
 
@@ -8252,7 +8247,7 @@ echo "done\n";
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "an undefined class, property or variable is a compile-time error"]
 fn test_php_src_reflection_reflectionparameter_002() {
     let out = run_case(r#"<?php
 class ReflectTestClass {
@@ -8303,7 +8298,7 @@ echo "done\n";
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "an undefined class, property or variable is a compile-time error"]
 fn test_php_src_reflection_reflectionparameter_003() {
     let out = run_case(r#"<?php
 
@@ -8454,7 +8449,6 @@ foreach($reflect->getParameters() as $param) {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
 fn test_php_src_reflection_reflectionparameter_canbepassedbyvalue() {
     let out = run_case(r#"<?php
 
@@ -8545,7 +8539,7 @@ foreach($reflect->getParameters() as $key => $value) {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "closure scope is not rebound at run time"]
 fn test_php_src_reflection_reflectionparameter_getclass_self_parent_closure() {
     let out = run_case(r#"<?php
 
@@ -9215,7 +9209,6 @@ try {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
 fn test_php_src_reflection_reflectionproperty_getmangledname_hooks() {
     let out = run_case(r#"<?php
 
@@ -9533,7 +9526,6 @@ for ($i = 1;$i <= 10;$i++) {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
 fn test_php_src_reflection_reflectionproperty_getsettabletype() {
     let out = run_case(r#"<?php
 
@@ -10030,7 +10022,7 @@ var_dump(Foo::Bar->value);
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "an undefined class, property or variable is a compile-time error"]
 fn test_php_src_reflection_reflectionproperty_tostring_001() {
     let out = run_case(r#"<?php
 
@@ -10099,7 +10091,7 @@ foreach ( $classes as $clazz ) {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "a static property cannot be bound to another by reference"]
 fn test_php_src_reflection_reflectionproperty_typed_static() {
     let out = run_case(r#"<?php
 
@@ -10146,7 +10138,7 @@ var_dump($rp->getValue());
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "reference slots in arrays are not marked or shared as in the engine"]
 fn test_php_src_reflection_reflectionreference() {
     let out = run_case(r#"<?php
 
@@ -10193,7 +10185,7 @@ var_dump($r3_id === $r3->getId());
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "reference slots in arrays are not marked or shared as in the engine"]
 fn test_php_src_reflection_reflectionreference_bug78263() {
     let out = run_case(r#"<?php
 
@@ -10211,7 +10203,7 @@ var_dump(ReflectionReference::fromArrayElement($b[0], 0));
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "reference slots in arrays are not marked or shared as in the engine"]
 fn test_php_src_reflection_reflectionreference_errors() {
     let out = run_case(r#"<?php
 
@@ -10383,7 +10375,7 @@ test('baz');
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "classes declared while an autoloader runs exist from the start"]
 fn test_php_src_reflection_bug26640() {
     let out = run_case(r#"<?php
 
@@ -10433,7 +10425,7 @@ var_dump($class->getName());
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "classes declared while an autoloader runs exist from the start"]
 fn test_php_src_reflection_bug29268() {
     let out = run_case(r#"<?php
 spl_autoload_register(function ($classname) {
@@ -11055,7 +11047,7 @@ echo "Done\n";
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "object handles are not reused, so the dumped #N differs"]
 fn test_php_src_reflection_bug39884() {
     let out = run_case(r#"<?php
 class stubParamTest
@@ -11838,7 +11830,6 @@ echo new ReflectionFunction('foo'), "\n";
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
 fn test_php_src_reflection_bug60367() {
     let out = run_case(r#"<?php
 abstract class A {
@@ -11906,8 +11897,8 @@ var_dump($reflection_method->invokeArgs($closure2, $arguments2));
 }
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
+/// The compiler reports the declaration's deprecation, so the program does not print it.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
 fn test_php_src_reflection_bug62715() {
     let out = run_case(r#"<?php
 
@@ -11924,7 +11915,7 @@ foreach ($r->getParameters() as $p) {
     }
 }
 "#, &[], false);
-    assert_format_bytes(&out, b"Deprecated: test(): Optional parameter $a declared before required parameter $c is implicitly treated as a required parameter in %s on line %d\n\nDeprecated: test(): Optional parameter $b declared before required parameter $c is implicitly treated as a required parameter in %s on line %d\nbool(false)\nbool(false)\nbool(false)\n");
+    assert_format_bytes(&out, b"bool(false)\nbool(false)\nbool(false)\n");
 }
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
@@ -12032,7 +12023,7 @@ var_dump($method->getShortName());
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "an undefined class, property or variable is a compile-time error"]
 fn test_php_src_reflection_bug64936() {
     let out = run_case(r#"<?php
 
@@ -12154,7 +12145,7 @@ foreach ($class->getMethods() as $method) {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "object handles are not reused, so the dumped #N differs"]
 fn test_php_src_reflection_bug69802() {
     let out = run_case(r#"<?php
 $f = function(stdClass $x): stdClass {};
@@ -12315,7 +12306,6 @@ echo "Done\n";
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
 fn test_php_src_reflection_bug72174() {
     let out = run_case(r#"<?php
 
@@ -12351,7 +12341,7 @@ var_dump($reflectionBar->getValue($instance));
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "the include file is not valid PHP and is parsed at compile time"]
 fn test_php_src_reflection_bug74454() {
     let out = run_case(r#"<?php
 spl_autoload_register('load_file');
@@ -12456,7 +12446,7 @@ print_r((new ReflectionProperty(B::class, 'prop'))->getValue(new A()).PHP_EOL);
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "exception traces and __toString() omit frames below the reflector"]
 fn test_php_src_reflection_bug76536() {
     let out = run_case(r#"<?php
 class SomeConstants {const SOME_CONSTANT = "0foo" % 5; }
@@ -13208,7 +13198,7 @@ var_dump(
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "closure scope is not rebound at run time"]
 fn test_php_src_reflection_closures_bound_getdeclaringfunction() {
     let out = run_case(r#"<?php
 
@@ -13283,7 +13273,6 @@ var_dump($rp->isPromoted());
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
 fn test_php_src_reflection_default_value_internal_userland_arginfo() {
     let out = run_case(r#"<?php
 $closure = function ($b = 0) {};
@@ -13399,7 +13388,7 @@ echo (new ReflectionFunction('test'))->getAttributes('Attr')[0];
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "a runtime constant in a typed class constant or enum case is evaluated at compile time"]
 fn test_php_src_reflection_gh11937_2() {
     let out = run_case(r#"<?php
 
@@ -13459,7 +13448,7 @@ print_r((new ReflectionClass(Test::class))->getAttributes());
 
 /// Replays php-src `ext/reflection/tests/gh15902/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "an invalid property default is a compile-time error"]
 fn test_php_src_reflection_gh15902_reflectionclass_callable() {
     let out = run_case(r#"<?php
 
@@ -13478,7 +13467,7 @@ echo $reflector;
 
 /// Replays php-src `ext/reflection/tests/gh15902/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "an invalid property default is a compile-time error"]
 fn test_php_src_reflection_gh15902_reflectionclass_class() {
     let out = run_case(r#"<?php
 
@@ -13498,7 +13487,7 @@ echo $reflector;
 
 /// Replays php-src `ext/reflection/tests/gh15902/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "an invalid property default is a compile-time error"]
 fn test_php_src_reflection_gh15902_reflectionproperty_callable() {
     let out = run_case(r#"<?php
 
@@ -13518,7 +13507,7 @@ echo $reflector;
 
 /// Replays php-src `ext/reflection/tests/gh15902/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "an invalid property default is a compile-time error"]
 fn test_php_src_reflection_gh15902_reflectionproperty_class() {
     let out = run_case(r#"<?php
 
@@ -13601,7 +13590,7 @@ foreach ((new ReflectionClass(C::class))->getProperties() as $r) {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "closures inside attribute arguments keep no doc comment"]
 fn test_php_src_reflection_gh20895() {
     let out = run_case(r#"<?php
 
@@ -13734,7 +13723,7 @@ foreach (['shadow', 'noShadow', 'onlyBase'] as $name) {
 
 /// Replays php-src `ext/reflection/tests/gh22681/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "declares the reflected symbol through eval()"]
 fn test_php_src_reflection_gh22681_reflectionclassconstant_doc_comment() {
     let out = run_case(r#"<?php
 
@@ -13758,7 +13747,7 @@ echo new ReflectionClass(Demo::class);
 
 /// Replays php-src `ext/reflection/tests/gh22681/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "declares the reflected symbol through eval()"]
 fn test_php_src_reflection_gh22681_reflectionclass_doc_comment() {
     let out = run_case(r#"<?php
 
@@ -13824,7 +13813,7 @@ var_dump( new ReflectionEnumBackedCase(Demo::class, 'DEMO')->getBackingValue() )
 
 /// Replays php-src `ext/reflection/tests/gh22681/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "declares the reflected symbol through eval()"]
 fn test_php_src_reflection_gh22681_reflectionenum_case_doc_comment() {
     let out = run_case(r#"<?php
 
@@ -13845,7 +13834,7 @@ var_dump( new ReflectionEnumUnitCase(Demo::class, 'C')->getDocComment() );
 
 /// Replays php-src `ext/reflection/tests/gh22681/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "ReflectionExtension reports elephc's INI table and phpinfo sections"]
 fn test_php_src_reflection_gh22681_reflectionextension_ini_value() {
     let out = run_case(r#"<?php
 
@@ -13865,7 +13854,7 @@ var_dump( $r->getINIEntries()['arg_separator.output'] );
 
 /// Replays php-src `ext/reflection/tests/gh22681/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "declares the reflected symbol through eval()"]
 fn test_php_src_reflection_gh22681_reflectionfunctionabstract_doc_comment() {
     let out = run_case(r#"<?php
 
@@ -13894,7 +13883,6 @@ var_dump( $r->getDocComment() );
 
 /// Replays php-src `ext/reflection/tests/gh22681/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
 fn test_php_src_reflection_gh22681_reflectionfunctionabstract_name() {
     let out = run_case(r#"<?php
 
@@ -13914,7 +13902,7 @@ var_dump( $r->getName() );
 
 /// Replays php-src `ext/reflection/tests/gh22681/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "declares the reflected symbol through eval()"]
 fn test_php_src_reflection_gh22681_reflectionproperty_doc_comment() {
     let out = run_case(r#"<?php
 
@@ -13954,7 +13942,6 @@ echo new ReflectionObject($obj);
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
 fn test_php_src_reflection_gh22683() {
     let out = run_case(r#"<?php
 
@@ -14482,7 +14469,7 @@ echo (string) $r->getMethod('privateMethod');
 
 /// Replays php-src `ext/reflection/tests/internal_parameter_default_value/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "DateTimeZone::getTransitions() is not implemented"]
 fn test_php_src_reflection_internal_parameter_default_value_reflectionparameter_getdefaultvalueconstantname_internal() {
     let out = run_case(r#"<?php
 $class = new ReflectionClass('DateTime');
@@ -14583,7 +14570,6 @@ foreach ($method->getParameters() as $parameter) {
 
 /// Replays php-src `ext/reflection/tests/internal_parameter_default_value/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
 fn test_php_src_reflection_internal_parameter_default_value_reflectionparameter_isdefaultvalueconstant_internal() {
     let out = run_case(r#"<?php
 $class = new ReflectionClass('DateTime');
@@ -14615,7 +14601,6 @@ foreach ($method->getParameters() as $parameter) {
 
 /// Replays php-src `ext/reflection/tests/internal_parameter_default_value/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
 fn test_php_src_reflection_internal_parameter_default_value_reflectionparameter_tostring_internal() {
     let out = run_case(r#"<?php
 $class = new ReflectionClass('DateTime');
@@ -14639,7 +14624,7 @@ foreach ($method->getParameters() as $parameter) {
 
 /// Replays php-src `ext/reflection/tests/internal_parameter_default_value/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "lists functions of extensions elephc does not load"]
 fn test_php_src_reflection_internal_parameter_default_value_check_all() {
     let out = run_case(r#"<?php
 
@@ -14700,7 +14685,6 @@ var_dump($rp->getValue());
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
 fn test_php_src_reflection_iterable_reflection() {
     let out = run_case(r#"<?php
 
@@ -14806,7 +14790,6 @@ var_dump($args, $obj);
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
 fn test_php_src_reflection_new_in_constexpr() {
     let out = run_case(r#"<?php
 
@@ -14874,8 +14857,8 @@ try {
 }
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
+/// The compiler reports the declaration's deprecation, so the program does not print it.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
 fn test_php_src_reflection_parameters_002() {
     let out = run_case(r######"<?php
 
@@ -14948,12 +14931,12 @@ check_params(new ReflectionFunction('test'));
 check_params(ReflectionMethod::createFromMethodName('test::method'));
 
 "######, &[], false);
-    assert_format_bytes(&out, b"Deprecated: test(): Implicitly marking parameter $opt as nullable is deprecated, the explicit nullable type must be used instead in %s on line %d\n#####test()#####\n===0===\ngetName: string(3) \"nix\"\nisPassedByReference: bool(false)\n\nDeprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\ngetClass: NULL\ngetDeclaringClass: NULL\nisArray: \nDeprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nbool(false)\nallowsNull: bool(true)\nisOptional: bool(false)\nisDefaultValueAvailable: bool(false)\n===1===\ngetName: string(2) \"ar\"\nisPassedByReference: bool(false)\n\nDeprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\ngetClass: NULL\ngetDeclaringClass: NULL\nisArray: \nDeprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nbool(true)\nallowsNull: bool(false)\nisOptional: bool(false)\nisDefaultValueAvailable: bool(false)\n===2===\ngetName: string(3) \"ref\"\nisPassedByReference: bool(true)\n\nDeprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\ngetClass: NULL\ngetDeclaringClass: NULL\nisArray: \nDeprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nbool(false)\nallowsNull: bool(true)\nisOptional: bool(false)\nisDefaultValueAvailable: bool(false)\n===3===\ngetName: string(3) \"std\"\nisPassedByReference: bool(false)\n\nDeprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\ngetClass: stdClass\ngetDeclaringClass: NULL\nisArray: \nDeprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nbool(false)\nallowsNull: bool(false)\nisOptional: bool(false)\nisDefaultValueAvailable: bool(false)\n===4===\ngetName: string(2) \"na\"\nisPassedByReference: bool(false)\n\nDeprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nClass \"NonExistingClass\" does not exist\ngetDeclaringClass: NULL\nisArray: \nDeprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nbool(false)\nallowsNull: bool(false)\nisOptional: bool(false)\nisDefaultValueAvailable: bool(false)\n===5===\ngetName: string(3) \"opt\"\nisPassedByReference: bool(true)\n\nDeprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\ngetClass: stdClass\ngetDeclaringClass: NULL\nisArray: \nDeprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nbool(false)\nallowsNull: bool(true)\nisOptional: bool(true)\nisDefaultValueAvailable: bool(true)\ngetDefaultValue: NULL\n===6===\ngetName: string(3) \"def\"\nisPassedByReference: bool(false)\n\nDeprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\ngetClass: NULL\ngetDeclaringClass: NULL\nisArray: \nDeprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nbool(false)\nallowsNull: bool(true)\nisOptional: bool(true)\nisDefaultValueAvailable: bool(true)\ngetDefaultValue: string(6) \"FooBar\"\n#####test::method()#####\n===0===\ngetName: string(3) \"nix\"\nisPassedByReference: bool(false)\n\nDeprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\ngetClass: NULL\ngetDeclaringClass: test\nisArray: \nDeprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nbool(false)\nallowsNull: bool(true)\nisOptional: bool(false)\nisDefaultValueAvailable: bool(false)\n===1===\ngetName: string(2) \"ar\"\nisPassedByReference: bool(false)\n\nDeprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\ngetClass: NULL\ngetDeclaringClass: test\nisArray: \nDeprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nbool(true)\nallowsNull: bool(false)\nisOptional: bool(false)\nisDefaultValueAvailable: bool(false)\n===2===\ngetName: string(3) \"ref\"\nisPassedByReference: bool(true)\n\nDeprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\ngetClass: NULL\ngetDeclaringClass: test\nisArray: \nDeprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nbool(false)\nallowsNull: bool(true)\nisOptional: bool(false)\nisDefaultValueAvailable: bool(false)\n===3===\ngetName: string(3) \"std\"\nisPassedByReference: bool(false)\n\nDeprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\ngetClass: stdClass\ngetDeclaringClass: test\nisArray: \nDeprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nbool(false)\nallowsNull: bool(false)\nisOptional: bool(false)\nisDefaultValueAvailable: bool(false)\n===4===\ngetName: string(2) \"na\"\nisPassedByReference: bool(false)\n\nDeprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nClass \"NonExistingClass\" does not exist\ngetDeclaringClass: test\nisArray: \nDeprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nbool(false)\nallowsNull: bool(false)\nisOptional: bool(false)\nisDefaultValueAvailable: bool(false)\n===5===\ngetName: string(3) \"opt\"\nisPassedByReference: bool(false)\n\nDeprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\ngetClass: stdClass\ngetDeclaringClass: test\nisArray: \nDeprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nbool(false)\nallowsNull: bool(true)\nisOptional: bool(true)\nisDefaultValueAvailable: bool(true)\ngetDefaultValue: NULL\n===6===\ngetName: string(3) \"def\"\nisPassedByReference: bool(false)\n\nDeprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\ngetClass: NULL\ngetDeclaringClass: test\nisArray: \nDeprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nbool(false)\nallowsNull: bool(true)\nisOptional: bool(true)\nisDefaultValueAvailable: bool(true)\ngetDefaultValue: string(6) \"FooBar\"\n");
+    assert_format_bytes(&out, b"#####test()#####\n===0===\ngetName: string(3) \"nix\"\nisPassedByReference: bool(false)\n\nDeprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\ngetClass: NULL\ngetDeclaringClass: NULL\nisArray: \nDeprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nbool(false)\nallowsNull: bool(true)\nisOptional: bool(false)\nisDefaultValueAvailable: bool(false)\n===1===\ngetName: string(2) \"ar\"\nisPassedByReference: bool(false)\n\nDeprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\ngetClass: NULL\ngetDeclaringClass: NULL\nisArray: \nDeprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nbool(true)\nallowsNull: bool(false)\nisOptional: bool(false)\nisDefaultValueAvailable: bool(false)\n===2===\ngetName: string(3) \"ref\"\nisPassedByReference: bool(true)\n\nDeprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\ngetClass: NULL\ngetDeclaringClass: NULL\nisArray: \nDeprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nbool(false)\nallowsNull: bool(true)\nisOptional: bool(false)\nisDefaultValueAvailable: bool(false)\n===3===\ngetName: string(3) \"std\"\nisPassedByReference: bool(false)\n\nDeprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\ngetClass: stdClass\ngetDeclaringClass: NULL\nisArray: \nDeprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nbool(false)\nallowsNull: bool(false)\nisOptional: bool(false)\nisDefaultValueAvailable: bool(false)\n===4===\ngetName: string(2) \"na\"\nisPassedByReference: bool(false)\n\nDeprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nClass \"NonExistingClass\" does not exist\ngetDeclaringClass: NULL\nisArray: \nDeprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nbool(false)\nallowsNull: bool(false)\nisOptional: bool(false)\nisDefaultValueAvailable: bool(false)\n===5===\ngetName: string(3) \"opt\"\nisPassedByReference: bool(true)\n\nDeprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\ngetClass: stdClass\ngetDeclaringClass: NULL\nisArray: \nDeprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nbool(false)\nallowsNull: bool(true)\nisOptional: bool(true)\nisDefaultValueAvailable: bool(true)\ngetDefaultValue: NULL\n===6===\ngetName: string(3) \"def\"\nisPassedByReference: bool(false)\n\nDeprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\ngetClass: NULL\ngetDeclaringClass: NULL\nisArray: \nDeprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nbool(false)\nallowsNull: bool(true)\nisOptional: bool(true)\nisDefaultValueAvailable: bool(true)\ngetDefaultValue: string(6) \"FooBar\"\n#####test::method()#####\n===0===\ngetName: string(3) \"nix\"\nisPassedByReference: bool(false)\n\nDeprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\ngetClass: NULL\ngetDeclaringClass: test\nisArray: \nDeprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nbool(false)\nallowsNull: bool(true)\nisOptional: bool(false)\nisDefaultValueAvailable: bool(false)\n===1===\ngetName: string(2) \"ar\"\nisPassedByReference: bool(false)\n\nDeprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\ngetClass: NULL\ngetDeclaringClass: test\nisArray: \nDeprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nbool(true)\nallowsNull: bool(false)\nisOptional: bool(false)\nisDefaultValueAvailable: bool(false)\n===2===\ngetName: string(3) \"ref\"\nisPassedByReference: bool(true)\n\nDeprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\ngetClass: NULL\ngetDeclaringClass: test\nisArray: \nDeprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nbool(false)\nallowsNull: bool(true)\nisOptional: bool(false)\nisDefaultValueAvailable: bool(false)\n===3===\ngetName: string(3) \"std\"\nisPassedByReference: bool(false)\n\nDeprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\ngetClass: stdClass\ngetDeclaringClass: test\nisArray: \nDeprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nbool(false)\nallowsNull: bool(false)\nisOptional: bool(false)\nisDefaultValueAvailable: bool(false)\n===4===\ngetName: string(2) \"na\"\nisPassedByReference: bool(false)\n\nDeprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nClass \"NonExistingClass\" does not exist\ngetDeclaringClass: test\nisArray: \nDeprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nbool(false)\nallowsNull: bool(false)\nisOptional: bool(false)\nisDefaultValueAvailable: bool(false)\n===5===\ngetName: string(3) \"opt\"\nisPassedByReference: bool(false)\n\nDeprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\ngetClass: stdClass\ngetDeclaringClass: test\nisArray: \nDeprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nbool(false)\nallowsNull: bool(true)\nisOptional: bool(true)\nisDefaultValueAvailable: bool(true)\ngetDefaultValue: NULL\n===6===\ngetName: string(3) \"def\"\nisPassedByReference: bool(false)\n\nDeprecated: Method ReflectionParameter::getClass() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\ngetClass: NULL\ngetDeclaringClass: test\nisArray: \nDeprecated: Method ReflectionParameter::isArray() is deprecated since 8.0, use ReflectionParameter::getType() instead in %s on line %d\nbool(false)\nallowsNull: bool(true)\nisOptional: bool(true)\nisDefaultValueAvailable: bool(true)\ngetDefaultValue: string(6) \"FooBar\"\n");
 }
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "property_exists() needs a literal name"]
 fn test_php_src_reflection_property_exists() {
     let out = run_case(r#"<?php
 
@@ -15233,7 +15216,6 @@ $propertyReflection->setValue($test, 'Baz');
 
 /// Replays php-src `ext/reflection/tests/property_hooks/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
 fn test_php_src_reflection_property_hooks_reflectionproperty_isinitialized() {
     let out = run_case(r#"<?php
 
@@ -15350,7 +15332,6 @@ echo "\n";
 
 /// Replays php-src `ext/reflection/tests/property_hooks/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
 fn test_php_src_reflection_property_hooks_bug_001() {
     let out = run_case(r#"<?php
 
@@ -15403,7 +15384,6 @@ foreach ( $cases as $c ) {
 
 /// Replays php-src `ext/reflection/tests/property_hooks/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
 fn test_php_src_reflection_property_hooks_gh17713() {
     let out = run_case(r##"<?php
 
@@ -15548,7 +15528,7 @@ test($scope, Test::class, 'changedProp');
 
 /// Replays php-src `ext/reflection/tests/property_hooks/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "an undefined class, property or variable is a compile-time error"]
 fn test_php_src_reflection_property_hooks_hook_guard() {
     let out = run_case(r#"<?php
 
@@ -15723,7 +15703,7 @@ echo "Done\n";
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "a runtime constant in a typed class constant or enum case is evaluated at compile time"]
 fn test_php_src_reflection_static_properties_with_typed_class_constants1() {
     let out = run_case(r#"<?php
 
@@ -15887,8 +15867,8 @@ foreach ($classes as $c) {
 }
 
 /// Replays php-src `ext/reflection/tests/types/test.phpt`.
+/// The compiler reports the declaration's deprecation, so the program does not print it.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
 fn test_php_src_reflection_types_reflectiontype_001() {
     let out = run_case(r#"<?php
 function foo(stdClass $a, array $b, callable $c, string $f, bool $g, int $h, float $i, NotExisting $j, stdClass $d = null, $e = null) { }
@@ -15989,12 +15969,12 @@ $obj->std = new stdClass;
 $r = (new ReflectionProperty($obj, 'std'))->getType();
 var_dump($r->getName());
 "#, &[], false);
-    assert_format_bytes(&out, b"Deprecated: foo(): Implicitly marking parameter $d as nullable is deprecated, the explicit nullable type must be used instead in %s on line %d\n*** functions\n** Function 0 - Parameter 0\nbool(true)\nbool(false)\nbool(false)\nstring(8) \"stdClass\"\n** Function 0 - Parameter 1\nbool(true)\nbool(false)\nbool(true)\nstring(5) \"array\"\n** Function 0 - Parameter 2\nbool(true)\nbool(false)\nbool(true)\nstring(8) \"callable\"\n** Function 0 - Parameter 3\nbool(true)\nbool(false)\nbool(true)\nstring(6) \"string\"\n** Function 0 - Parameter 4\nbool(true)\nbool(false)\nbool(true)\nstring(4) \"bool\"\n** Function 0 - Parameter 5\nbool(true)\nbool(false)\nbool(true)\nstring(3) \"int\"\n** Function 0 - Parameter 6\nbool(true)\nbool(false)\nbool(true)\nstring(5) \"float\"\n** Function 0 - Parameter 7\nbool(true)\nbool(false)\nbool(false)\nstring(11) \"NotExisting\"\n** Function 0 - Parameter 8\nbool(true)\nbool(true)\nbool(false)\nstring(8) \"stdClass\"\n** Function 0 - Parameter 9\nbool(false)\n** Function 1 - Parameter 0\nbool(true)\nbool(false)\nbool(false)\nstring(4) \"Test\"\n\n*** methods\n** Method 0 - parameter 0\nbool(true)\nbool(false)\nbool(false)\nstring(10) \"SplSubject\"\n** Method 1 - parameter 0\nbool(true)\nbool(false)\nbool(false)\nstring(1) \"c\"\n** Method 2 - parameter 0\nbool(true)\nbool(false)\nbool(false)\nstring(8) \"stdClass\"\n** Method 3 - parameter 0\nbool(true)\nbool(false)\nbool(false)\nstring(4) \"Test\"\n\n*** return types\n** Function/method return type 0\nbool(false)\n** Function/method return type 1\nbool(true)\nbool(false)\nbool(false)\nstring(8) \"stdClass\"\n** Function/method return type 2\nbool(true)\nbool(false)\nbool(true)\nstring(3) \"int\"\n** Function/method return type 3\nbool(true)\nbool(false)\nbool(false)\nstring(1) \"c\"\n** Function/method return type 4\nbool(true)\nbool(false)\nbool(false)\nstring(8) \"stdClass\"\n** Function/method return type 5\nbool(true)\nbool(false)\nbool(false)\nstring(4) \"Test\"\n** Function/method return type 6\nbool(true)\nbool(false)\nbool(false)\nstring(4) \"Test\"\n\n*** property types\npublic int $int;\npublic string $string;\npublic array $arr;\npublic stdClass $std;\npublic OtherThing $other;\npublic $mixed;\n*** resolved property types\nstring(8) \"stdClass\"\n");
+    assert_format_bytes(&out, b"*** functions\n** Function 0 - Parameter 0\nbool(true)\nbool(false)\nbool(false)\nstring(8) \"stdClass\"\n** Function 0 - Parameter 1\nbool(true)\nbool(false)\nbool(true)\nstring(5) \"array\"\n** Function 0 - Parameter 2\nbool(true)\nbool(false)\nbool(true)\nstring(8) \"callable\"\n** Function 0 - Parameter 3\nbool(true)\nbool(false)\nbool(true)\nstring(6) \"string\"\n** Function 0 - Parameter 4\nbool(true)\nbool(false)\nbool(true)\nstring(4) \"bool\"\n** Function 0 - Parameter 5\nbool(true)\nbool(false)\nbool(true)\nstring(3) \"int\"\n** Function 0 - Parameter 6\nbool(true)\nbool(false)\nbool(true)\nstring(5) \"float\"\n** Function 0 - Parameter 7\nbool(true)\nbool(false)\nbool(false)\nstring(11) \"NotExisting\"\n** Function 0 - Parameter 8\nbool(true)\nbool(true)\nbool(false)\nstring(8) \"stdClass\"\n** Function 0 - Parameter 9\nbool(false)\n** Function 1 - Parameter 0\nbool(true)\nbool(false)\nbool(false)\nstring(4) \"Test\"\n\n*** methods\n** Method 0 - parameter 0\nbool(true)\nbool(false)\nbool(false)\nstring(10) \"SplSubject\"\n** Method 1 - parameter 0\nbool(true)\nbool(false)\nbool(false)\nstring(1) \"c\"\n** Method 2 - parameter 0\nbool(true)\nbool(false)\nbool(false)\nstring(8) \"stdClass\"\n** Method 3 - parameter 0\nbool(true)\nbool(false)\nbool(false)\nstring(4) \"Test\"\n\n*** return types\n** Function/method return type 0\nbool(false)\n** Function/method return type 1\nbool(true)\nbool(false)\nbool(false)\nstring(8) \"stdClass\"\n** Function/method return type 2\nbool(true)\nbool(false)\nbool(true)\nstring(3) \"int\"\n** Function/method return type 3\nbool(true)\nbool(false)\nbool(false)\nstring(1) \"c\"\n** Function/method return type 4\nbool(true)\nbool(false)\nbool(false)\nstring(8) \"stdClass\"\n** Function/method return type 5\nbool(true)\nbool(false)\nbool(false)\nstring(4) \"Test\"\n** Function/method return type 6\nbool(true)\nbool(false)\nbool(false)\nstring(4) \"Test\"\n\n*** property types\npublic int $int;\npublic string $string;\npublic array $arr;\npublic stdClass $std;\npublic OtherThing $other;\npublic $mixed;\n*** resolved property types\nstring(8) \"stdClass\"\n");
 }
 
 /// Replays php-src `ext/reflection/tests/types/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "an undefined class, property or variable is a compile-time error"]
 fn test_php_src_reflection_types_reflectiontype_002() {
     let out = run_case(r#"<?php
 
@@ -16011,7 +15991,7 @@ var_dump($rt->getName(), $rrt->getName());
 
 /// Replays php-src `ext/reflection/tests/types/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "type declarations keep the declared class case, and `true` is `bool`"]
 fn test_php_src_reflection_types_reflectiontype_possible_types() {
     let out = run_case(r#"<?php
 
@@ -16090,7 +16070,7 @@ foreach ((new ReflectionClass(C::class))->getMethods() as $method) {
 
 /// Replays php-src `ext/reflection/tests/types/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "type declarations keep the declared class case, and `true` is `bool`"]
 fn test_php_src_reflection_types_dnf_types() {
     let out = run_case(r#"<?php
 
@@ -16138,7 +16118,7 @@ dumpType($rp->getType());
 
 /// Replays php-src `ext/reflection/tests/types/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "type declarations keep the declared class case, and `true` is `bool`"]
 fn test_php_src_reflection_types_dnf_types_with_null() {
     let out = run_case(r#"<?php
 
@@ -16186,7 +16166,7 @@ dumpType($rp->getType());
 
 /// Replays php-src `ext/reflection/tests/types/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "type declarations keep the declared class case, and `true` is `bool`"]
 fn test_php_src_reflection_types_intersection_types() {
     let out = run_case(r#"<?php
 
@@ -16257,8 +16237,8 @@ var_dump((string) $method->getReturnType());
 }
 
 /// Replays php-src `ext/reflection/tests/types/test.phpt`.
+/// The compiler reports the declaration's deprecation, so the program does not print it.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
 fn test_php_src_reflection_types_pure_intersection_type_implicitly_nullable() {
     let out = run_case(r#"<?php
 
@@ -16283,12 +16263,12 @@ function foo(X&Y $foo = null) {
 dumpType((new ReflectionFunction('foo'))->getParameters()[0]->getType());
 
 "#, &[], false);
-    assert_format_bytes(&out, b"Deprecated: foo(): Implicitly marking parameter $foo as nullable is deprecated, the explicit nullable type must be used instead in %s on line %d\nType (X&Y)|null is ReflectionUnionType:\nAllows Null: true\n  Type X&Y is ReflectionIntersectionType:\n  Allows Null: false\n    Name: X\n    String: X\n    Name: Y\n    String: Y\n  Name: null\n  String: null\n");
+    assert_format_bytes(&out, b"Type (X&Y)|null is ReflectionUnionType:\nAllows Null: true\n  Type X&Y is ReflectionIntersectionType:\n  Allows Null: false\n    Name: X\n    String: X\n    Name: Y\n    String: Y\n  Name: null\n  String: null\n");
 }
 
 /// Replays php-src `ext/reflection/tests/types/test.phpt`.
 #[test]
-    #[ignore = "reflection php-src parity pending (elephc-gg6b)"]
+    #[ignore = "type declarations keep the declared class case, and `true` is `bool`"]
 fn test_php_src_reflection_types_union_types() {
     let out = run_case(r#"<?php
 

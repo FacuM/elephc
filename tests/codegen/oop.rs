@@ -125,5 +125,7 @@ pub(super) fn compile_reflection_dump(source: &str) -> String {
     result
 }
 
+#[path = "oop/reflection_live_state.rs"]
+mod reflection_live_state;
 #[path = "oop/runtime_class_dispatch.rs"]
 mod runtime_class_dispatch;

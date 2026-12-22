@@ -2592,6 +2592,7 @@ impl ClassBuilder {
             set,
             get_by_ref: false,
             uses_backing_slot,
+            set_type: None,
         };
         self
     }

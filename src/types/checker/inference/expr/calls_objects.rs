@@ -381,7 +381,8 @@ impl Checker {
                     // get_class() answers for it, and refuses an implicit string or array
                     // callable the way PHP does. A declared `callable` keeps the value it was
                     // given, so the same runtime lookup answers for it.
-                    PhpType::Object(_) | PhpType::Callable | PhpType::DeclaredCallable => true,
+                    // A `mixed` value reports its own type in the runtime `TypeError`.
+                    PhpType::Object(_) | PhpType::Callable | PhpType::DeclaredCallable | PhpType::Mixed => true,
                     // PHP allows `$value::class` through a nullable object type; a null value
                     // raises the same runtime error `get_class(null)` does, which the lowering
                     // already reaches. A union with any other non-object member stays refused.

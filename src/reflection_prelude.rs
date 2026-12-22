@@ -94,6 +94,30 @@ pub(crate) fn is_program_source(stmt: &Stmt) -> bool {
     stmt.source_mode != crate::source::SourceMode::Internal && stmt.span.is_from_source()
 }
 
+/// Returns whether code outside the reflectors can run a function through one of them.
+///
+/// The reflectors' own bodies name `invoke()` and build a `ReflectionMethod` in every program
+/// that reflects, so they say nothing about what the program does.
+pub(crate) fn program_invokes_through_reflection(program: &[Stmt]) -> bool {
+    let mut constructs = false;
+    let mut invokes = false;
+    for stmt in program {
+        let name = match &stmt.kind {
+            StmtKind::FunctionDecl { name, .. } | StmtKind::ClassDecl { name, .. } => name.trim_start_matches('\\'),
+            _ => "",
+        };
+        let own = active()
+            && !is_program_source(stmt)
+            && (name.starts_with("Reflect") || name.starts_with("__elephc_refl") || name == "__elephc_invoke");
+        if !own {
+            let hazards = crate::optimize::reachability::usage::scan_stmt(stmt).hazards;
+            constructs |= hazards.reflection_callable_class;
+            invokes |= hazards.reflection_invoke_name;
+        }
+    }
+    constructs && invokes
+}
+
 /// Collects the names the program itself spells, leaving out compiler preludes.
 pub(crate) fn user_usage(program: &[Stmt]) -> crate::prelude_prune::usage::Usage {
     let source: Vec<Stmt> = program.iter().filter(|stmt| is_program_source(stmt)).cloned().collect();

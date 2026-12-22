@@ -582,6 +582,10 @@ fn resolve_properties(
                 })
             }),
             attributes: resolve_attribute_groups(&property.attributes, namespace, imports, symbols),
+            hooks: crate::parser::ast::PropertyHooks {
+                set_type: property.hooks.set_type.as_ref().map(|ty| resolve_type_expr(ty, namespace, imports, symbols)),
+                ..property.hooks.clone()
+            },
             ..property.clone()
         })
         .collect()

@@ -15,6 +15,7 @@
 //! - A record lists only what its class declares; the prelude walks parents and interfaces.
 
 mod callables;
+mod default_constants;
 mod classes;
 mod closures;
 mod constants;
@@ -23,6 +24,7 @@ mod internals;
 mod members;
 mod php_value;
 mod primitives;
+mod statics;
 mod types;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -39,6 +41,8 @@ use php_value::{Record, Value};
 pub(crate) use internals::{REFLECTION_CLASSES, STANDARD_CLASSES};
 pub(in crate::ir_lower) use closures::{record_closure, reset_closures};
 pub(in crate::ir_lower) use primitives::lower_primitive;
+pub(in crate::ir_lower) use statics::borrowed as borrowed_static;
+pub(crate) use statics::storage_owner as static_storage_owner;
 
 /// A constant expression evaluated on demand, with the class scope it was written in.
 struct Evaluated {
@@ -50,6 +54,8 @@ struct Evaluated {
     at: Option<Span>,
     /// Whether an integer result becomes a float, as the declared type makes the engine do.
     float: bool,
+    /// The function static this reads, instead of evaluating `expr` anew.
+    owner: Option<statics::StaticOwner>,
 }
 
 /// Bodies one class contributes to the scoped accessors, keyed by member index.
@@ -74,6 +80,8 @@ struct Builder<'a> {
     files: Vec<String>,
     values: Vec<Evaluated>,
     accessors: Vec<(i64, String, ClassAccessors)>,
+    /// The source classes below each class, by compiled name, with their record ids.
+    heirs: HashMap<String, Vec<(i64, String)>>,
 }
 
 impl Builder<'_> {
@@ -100,7 +108,7 @@ impl Builder<'_> {
     /// Registers one evaluator.
     fn evaluated(&mut self, scope: Option<&str>, expr: &Expr, quiet: bool) -> Value {
         let expr = evaluation::exact(expr, scope, self.module);
-        self.values.push(Evaluated { scope: scope.map(str::to_string), expr, quiet, at: None, float: false });
+        self.values.push(Evaluated { scope: scope.map(str::to_string), expr, quiet, at: None, float: false, owner: None });
         Value::Int(self.values.len() as i64 - 1)
     }
 
@@ -289,6 +297,7 @@ pub(super) fn lower_placeholders(
         declarations,
         variants,
         files: Vec::new(),
+        heirs: HashMap::new(),
         values: Vec::new(),
         accessors: Vec::new(),
     };
@@ -379,10 +388,19 @@ impl Emitter<'_> {
         let mut scopes: Vec<(Option<String>, Vec<(i64, Vec<Stmt>)>)> = Vec::new();
         for (id, mut value) in values.into_iter().enumerate() {
             let float = value.float;
+            if let Some(owner) = value.owner.take() {
+                let name = format!("{PREFIX}static_{id}");
+                let body = statics::body(&owner, value.expr.clone());
+                let scope = value.scope.clone();
+                statics::with_borrowed(&owner, statics::is_constant(&value.expr), || {
+                    self.function(&name, &[], PhpType::Mixed, scope.as_deref(), body);
+                });
+                value.expr = call(&name, Vec::new());
+            }
             if self.reads_deprecated(&value) {
                 let name = format!("{PREFIX}value_once_{id}");
                 self.reporting_value(&name, value);
-                value = Evaluated { scope: None, expr: call(&name, Vec::new()), quiet: true, at: None, float };
+                value = Evaluated { scope: None, expr: call(&name, Vec::new()), quiet: true, at: None, float, owner: None };
             }
             let position = scopes.iter().position(|(scope, _)| *scope == value.scope).unwrap_or_else(|| {
                 scopes.push((value.scope.clone(), Vec::new()));

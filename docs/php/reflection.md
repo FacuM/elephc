@@ -103,3 +103,5 @@ parent constructor never ran raises
   need to exist where the program runs.
 - An undefined class or variable that the compiler can see is reported at compile time, where PHP
   raises an error only when the statement runs.
+- A declared type prints class names in the case of their declaration, and `true` prints as `bool`.
+- `get_declared_classes()` lists every class of the program from the start, anonymous ones included.

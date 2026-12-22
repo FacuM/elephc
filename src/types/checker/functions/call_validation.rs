@@ -1702,10 +1702,11 @@ impl Checker {
                         if param_binding == CalleeParamBinding::CoerciveLateBound
                             && !supplied_reference
                             && sig.declared_params.get(param_idx).copied().unwrap_or(false)
-                            && crate::types::object_boundary::runtime_param_boundary(expected_ty, &actual_ty)
-                                .is_some_and(|boundary| boundary.array)
+                            && (self.downcast_checked_at_run_time(expected_ty, &actual_ty)
+                                || crate::types::object_boundary::runtime_param_boundary(expected_ty, &actual_ty)
+                                    .is_some_and(|boundary| boundary.array))
                         {
-                            // The array check would read this signature, not the override's.
+                            // The check would read this signature, not the override's.
                             self.require_compatible_arg_type(
                                 expected_ty,
                                 &actual_ty,

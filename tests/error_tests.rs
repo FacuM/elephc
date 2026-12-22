@@ -92,6 +92,13 @@ fn check_source_with_defines_and_options(
     let ast = elephc::bcmath_prelude::inject_if_used(ast, false, &mut prelude_inventory);
     let ast = elephc::random_prelude::inject_if_used(ast, false, &mut prelude_inventory);
     let ast = elephc::reflection_prelude::inject_if_used(ast, false, &mut prelude_inventory);
+    // The reflectors call `get_debug_type()`, which production injects after every prelude.
+    let ast = elephc::version_prelude::inject_if_used(
+        ast,
+        elephc::web_prelude::PhpVersion::default(),
+        &elephc::version_prelude::AutoloadedFunctions::default(),
+        &mut prelude_inventory,
+    );
     let ast = elephc::testing_prelude::inject_if_used(ast, false, &mut prelude_inventory);
     let ast = elephc::curl_prelude::inject_if_used(ast, false, &mut prelude_inventory);
     let ast = elephc::xml_prelude::inject_if_used(ast, false, &mut prelude_inventory);
@@ -151,6 +158,13 @@ fn check_source_full(src: &str) -> Result<elephc::types::CheckResult, elephc::er
     let ast = elephc::bcmath_prelude::inject_if_used(ast, false, &mut prelude_inventory);
     let ast = elephc::random_prelude::inject_if_used(ast, false, &mut prelude_inventory);
     let ast = elephc::reflection_prelude::inject_if_used(ast, false, &mut prelude_inventory);
+    // The reflectors call `get_debug_type()`, which production injects after every prelude.
+    let ast = elephc::version_prelude::inject_if_used(
+        ast,
+        elephc::web_prelude::PhpVersion::default(),
+        &elephc::version_prelude::AutoloadedFunctions::default(),
+        &mut prelude_inventory,
+    );
     let ast = elephc::testing_prelude::inject_if_used(ast, false, &mut prelude_inventory);
     let ast = elephc::curl_prelude::inject_if_used(ast, false, &mut prelude_inventory);
     let ast = elephc::xml_prelude::inject_if_used(ast, false, &mut prelude_inventory);

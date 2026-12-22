@@ -27,6 +27,11 @@ mod resources;
 mod shutdown;
 mod ticks;
 
+/// Loads the nearest suspended source line, for a warning raised in a compiler-written body.
+pub(super) fn lower_diagnostic_caller_line(ctx: &mut FunctionContext<'_>) {
+    backtrace::lower_diagnostic_caller_line(ctx);
+}
+
 /// Publishes source and frame-reader metadata before an instruction can enter PHP code.
 pub(super) fn prepare_backtrace_call_site(
     ctx: &mut FunctionContext<'_>,

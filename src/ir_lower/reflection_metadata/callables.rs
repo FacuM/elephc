@@ -19,6 +19,8 @@ use super::{Builder, Record, Value, PREFIX};
 
 /// The parts functions and methods share, borrowed from their declarations.
 pub(super) struct Callable<'a> {
+    /// Name of the compiled function, which owns the `static` variables.
+    pub(super) compiled: String,
     pub(super) scope: Option<&'a str>,
     /// What `self` and `parent` name in its types, when the engine resolves them.
     pub(super) relative: Option<Relative<'a>>,
@@ -65,6 +67,7 @@ impl Builder<'_> {
             record.set("int", Value::Bool(internal));
             self.callable(&mut record, &Callable {
                 scope: None,
+                compiled: name.to_string(),
                 relative: None,
                 params,
                 param_attributes,
@@ -106,8 +109,12 @@ impl Builder<'_> {
             param.set("ref", Value::Bool(*by_ref));
             param.set("opt", Value::Bool(index >= required));
             param.set("promoted", Value::Bool(callable.promoted.contains(&name.as_str())));
-            if let Some(default) = default {
-                let default = &widened_default(default, ty.as_ref());
+            // The engine discards a default that a later required parameter makes unusable.
+            if let Some(default) = default.as_ref().filter(|_| index >= required) {
+                let arginfo = (!callable.span.is_from_source())
+                    .then(|| super::default_constants::default_constant(&callable.compiled, name))
+                    .flatten();
+                let default = &arginfo.map_or_else(|| widened_default(default, ty.as_ref()), |(expr, _)| expr);
                 let value = self.value(callable.scope, default);
                 self.default(&mut param, callable.scope, callable.relative.is_some(), default, value);
             }
@@ -166,7 +173,11 @@ impl Builder<'_> {
         collect_static_variables(callable.body, &mut found);
         let mut out = Vec::new();
         for (name, init) in found {
-            out.push(Value::List(vec![Value::str(name), self.value(callable.scope, init)]));
+            let value = self.value(callable.scope, init);
+            if let Some(evaluated) = self.values.last_mut() {
+                evaluated.owner = super::statics::owner(self.module, &callable.compiled, name);
+            }
+            out.push(Value::List(vec![Value::str(name), value]));
         }
         record.set("stat", Value::List(out));
     }

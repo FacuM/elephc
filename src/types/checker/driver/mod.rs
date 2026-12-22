@@ -150,7 +150,8 @@ fn check_types_pass(
     // inspect does not count.
     checker.callbacks_reach_from_unseen_code = reach_usage.hazards.unseen_callers
         || (reach_usage.hazards.reflection_callable_class
-            && reach_usage.hazards.reflection_invoke_name);
+            && reach_usage.hazards.reflection_invoke_name
+            && crate::reflection_prelude::program_invokes_through_reflection(program));
     checker.indirect_function_names = reach_usage.indirect_functions;
     let mut errors = Vec::new();
 

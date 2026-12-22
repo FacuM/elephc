@@ -190,8 +190,10 @@ fn resolve_static_local_slot(
         CodegenIrError::invalid_module(format!("{} static local is missing a source name", inst.op.name()))
     })?;
     let php_type = local.php_type.codegen_repr();
-    let symbol = crate::names::static_local_symbol(&ctx.function.name, &name);
-    let init_symbol = crate::names::static_local_init_symbol(&ctx.function.name, &name);
+    // Reflection reads a static through the storage of the function that declares it.
+    let (function, variable) = crate::ir_lower::reflection_metadata::static_storage_owner(&ctx.function.name, &name);
+    let symbol = crate::names::static_local_symbol(function, variable);
+    let init_symbol = crate::names::static_local_init_symbol(function, variable);
     ctx.data.add_comm(symbol.clone(), 16);
     ctx.data.add_comm(init_symbol.clone(), 8);
     // Record this static so the `--web` `__rt_web_reset` routine can release and

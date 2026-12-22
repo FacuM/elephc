@@ -27,6 +27,15 @@ fn visibility_bit(visibility: &Visibility) -> i64 {
     }
 }
 
+/// Returns the type a `set` hook method declares for its value, which the compiled method replaces
+/// with the property's own type.
+fn written_set_type<'a>(properties: &'a [crate::parser::ast::ClassProperty], method: &str) -> Option<&'a TypeExpr> {
+    properties
+        .iter()
+        .find(|property| property.hooks.set && method == property_hook_set_method(&property.name))
+        .and_then(|property| property.hooks.set_type.as_ref())
+}
+
 impl Builder<'_> {
     /// Returns the constants and enum cases a class declares, keyed by name.
     pub(super) fn constant_records(&mut self, class: &ClassLike) -> Value {
@@ -41,7 +50,7 @@ impl Builder<'_> {
             record.set("attr", self.attributes(Some(&class.name), &case.attributes));
             record.set("depr", Value::Bool(is_deprecated(&case.attributes)));
             self.doc(&mut record, case.span);
-            placed.push(((case.span.line, case.span.col), case.name.clone(), record.finish()));
+            placed.push(((false, case.span.line, case.span.col), case.name.clone(), record.finish()));
         }
         for constant in &class.constants {
             let mut record = Record::default();
@@ -60,7 +69,12 @@ impl Builder<'_> {
             record.set("attr", self.attributes(Some(&class.name), &constant.attributes));
             record.set("depr", Value::Bool(is_deprecated(&constant.attributes)));
             self.doc(&mut record, constant.span);
-            placed.push(((constant.span.line, constant.span.col), constant.name.clone(), record.finish()));
+            // The constants of a trait follow the enum's own members.
+            let own = class.span.is_none_or(|at| {
+                at.source_id() == constant.span.source_id()
+                    && (at.line..=at.end_line.max(at.line)).contains(&constant.span.line)
+            });
+            placed.push(((!own, constant.span.line, constant.span.col), constant.name.clone(), record.finish()));
         }
         if !class.is_internal() && !class.cases.is_empty() {
             placed.sort_by_key(|(at, _, _)| *at);
@@ -99,7 +113,7 @@ impl Builder<'_> {
                 }
                 let settable = set
                     .and_then(|at| class.methods[at].params.first())
-                    .and_then(|(_, ty, _, _)| ty.as_ref())
+                    .and_then(|(_, ty, _, _)| property.hooks.set_type.as_ref().or(ty.as_ref()))
                     .map(|ty| type_text_in(ty, relative));
                 record.set("st", Value::opt_str(settable));
             }
@@ -154,6 +168,31 @@ impl Builder<'_> {
         Some(first as i64 + 1)
     }
 
+    /// Adds one callable per heir that inherits a static method, so `static` names that heir.
+    ///
+    /// The case is `(heir id + 1) << 16 | index`; `ReflectionMethod` asks for it when it was
+    /// built from the heir.
+    fn called_class_callables(
+        &self,
+        class: &str,
+        method: &ClassMethod,
+        key: &str,
+        index: i64,
+        accessors: &mut ClassAccessors,
+    ) {
+        for (id, heir) in self.heirs.get(class).into_iter().flatten() {
+            let inherits = self
+                .module
+                .class_infos
+                .get(heir)
+                .and_then(|info| info.static_method_impl_classes.get(key))
+                .is_some_and(|implementation| implementation == class);
+            if inherits {
+                accessors.callable.push(((id + 1) << 16 | index, vec![return_stmt(method_callable(heir, method))]));
+            }
+        }
+    }
+
     /// Returns the methods a class declares, hooks included and marked, and their callables.
     pub(super) fn method_records(&mut self, class: &ClassLike, accessors: &mut ClassAccessors) -> Value {
         let mut out = Vec::new();
@@ -176,10 +215,17 @@ impl Builder<'_> {
                     if class.name == "ReflectionFunctionAbstract" { "ReflectionFunction" } else { &class.name },
                     &method.name,
                 );
+            let mut params = std::borrow::Cow::Borrowed(&method.params);
+            if let Some(written) = written_set_type(&class.properties, &method.name) {
+                if let Some(value) = params.to_mut().first_mut() {
+                    value.1 = Some(written.clone());
+                }
+            }
             self.callable(&mut record, &Callable {
                 scope: Some(&class.name),
+                compiled: format!("{}::{}", class.name, method.name),
                 relative,
-                params: &method.params,
+                params: &params,
                 param_attributes: &method.param_attributes,
                 variadic: method.variadic.as_deref(),
                 variadic_by_ref: method.variadic_by_ref,
@@ -206,6 +252,9 @@ impl Builder<'_> {
                 && !(class.name == "Fiber" && matches!(key.as_str(), "__construct" | "start"))
             {
                 accessors.callable.push((index as i64, vec![return_stmt(method_callable(&class.name, method))]));
+                if method.is_static && hook.is_none() {
+                    self.called_class_callables(&class.name, method, &key, index as i64, accessors);
+                }
             }
         }
         Value::List(out)

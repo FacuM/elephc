@@ -68,7 +68,13 @@ impl Builder<'_> {
                 is_static, by_ref_return, captures, ..
             } = &closure.expr.kind else { continue };
             let mut record = Record::default();
-            record.set("n", Value::str(closure.display.as_str()));
+            let class = closure.scope.as_ref().filter(|scope| crate::parser::is_anonymous_class_name(scope));
+            let visible = class.and_then(|class| self.module.class_infos.get(class)?.php_name.as_deref());
+            let display = match visible {
+                Some(visible) => closure.display.replacen("class@anonymous", visible, 1),
+                None => closure.display.clone(),
+            };
+            record.set("n", Value::name(&display));
             record.set("flags", Value::Int(if *is_static { 17 } else { 1 }));
             record.set("scope", Value::opt_str(closure.scope.clone()));
             record.set("gen", Value::Bool(closure.generator));
@@ -76,6 +82,7 @@ impl Builder<'_> {
             record.set("use", Value::List(used));
             self.callable(&mut record, &Callable {
                 scope: closure.scope.as_deref(),
+                compiled: closure.name.clone(),
                 relative: None,
                 params,
                 param_attributes,

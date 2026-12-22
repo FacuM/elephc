@@ -30,7 +30,7 @@ pub(super) struct ClassLike {
     pub(super) name: String,
     kind: &'static str,
     internal: bool,
-    span: Option<Span>,
+    pub(super) span: Option<Span>,
     parent: Option<String>,
     interfaces: Vec<String>,
     pub(super) traits: Vec<String>,
@@ -96,6 +96,23 @@ impl ClassLike {
     }
 }
 
+/// Lists the source classes that inherit from each class, with their record ids.
+fn heirs(classes: &[ClassLike]) -> HashMap<String, Vec<(i64, String)>> {
+    let parents: HashMap<&str, &str> = classes
+        .iter()
+        .filter_map(|class| Some((class.name.as_str(), class.parent.as_deref()?)))
+        .collect();
+    let mut out: HashMap<String, Vec<(i64, String)>> = HashMap::new();
+    for (id, class) in classes.iter().enumerate().filter(|(_, class)| !class.internal) {
+        let mut above = parents.get(class.name.as_str());
+        while let Some(parent) = above {
+            out.entry(parent.to_string()).or_default().push((id as i64, class.name.clone()));
+            above = parents.get(parent);
+        }
+    }
+    out
+}
+
 impl Builder<'_> {
     /// Returns every class-like's record, keyed by its folded PHP-visible name.
     pub(super) fn class_records(&mut self) -> Vec<(String, Value)> {
@@ -105,6 +122,7 @@ impl Builder<'_> {
         if self.is_reachable("Closure") {
             classes.push(closure_class());
         }
+        self.heirs = heirs(&classes);
         let mut out = Vec::new();
         for (id, mut class) in classes.into_iter().enumerate() {
             if class.internal {
@@ -118,6 +136,10 @@ impl Builder<'_> {
                 .map_or(class.name.as_str(), |info| info.visible_name(&class.name))
                 .to_string();
             let record = self.class_record(id, &class, &visible);
+            if visible != class.name && visible.contains('\0') {
+                // Runtime frames carry the compiled symbol of an anonymous class.
+                out.push((format!("anonymous:{}", class.name), Value::name(&visible)));
+            }
             out.push((php_symbol_key(&visible), record));
         }
         out

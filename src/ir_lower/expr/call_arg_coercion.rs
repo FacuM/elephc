@@ -1209,7 +1209,8 @@ fn guard_runtime_object_param(
     arg: &Expr,
 ) -> Option<LoweredValue> {
     let (_, param_ty) = sig.params.get(index)?;
-    let boundary = runtime_object_param_boundary(ctx, param_ty, value.value, arg)?;
+    let boundary = runtime_object_param_boundary(ctx, sig, index, value.value, arg)?;
+    let value = box_checked_object(ctx, value, arg.span);
     // The re-reading guard tests `instanceof`, which a closure passes for a bare `object`
     // parameter; this one keeps closures out of that raw object storage.
     let bare_object = matches!(param_ty, PhpType::Object(class)
@@ -1558,13 +1559,11 @@ pub(super) fn record_object_param_source(
     if sig.ref_params.get(index).copied().unwrap_or(false) {
         return value;
     }
-    let Some((_, param_ty)) = sig.params.get(index) else {
-        return value;
-    };
-    if runtime_object_param_boundary(ctx, param_ty, value, source).is_some()
+    if runtime_object_param_boundary(ctx, sig, index, value, source).is_some()
         && defer_object_param_check(ctx, sig, index, source.span)
     {
         let lowered = lowered_value_from_id(ctx, value);
+        let lowered = box_checked_object(ctx, lowered, source.span);
         return pin_evaluated_call_argument(ctx, lowered, source.span).value;
     }
     let lowered = lowered_value_from_id(ctx, value);
@@ -1572,14 +1571,33 @@ pub(super) fn record_object_param_source(
         .map_or(value, |deferred| deferred.value)
 }
 
-/// Returns the runtime class or array check a `mixed` or `object|null` argument needs at
-/// `param_ty`.
+/// Returns the runtime class or array check a `mixed`, `object|null` or wider-class argument
+/// needs at parameter `index`.
 fn runtime_object_param_boundary(
-    ctx: &LoweringContext<'_, '_>, param_ty: &PhpType, value: crate::ir::ValueId, arg: &Expr,
+    ctx: &LoweringContext<'_, '_>, sig: &FunctionSig, index: usize, value: crate::ir::ValueId, arg: &Expr,
 ) -> Option<crate::types::object_boundary::ObjectBoundary> {
+    let (_, param_ty) = sig.params.get(index)?;
+    let declared = sig.declared_params.get(index).copied().unwrap_or(false);
     let source_ty = argument_static_type(ctx, arg)
         .unwrap_or_else(|| ctx.builder.value_php_type(value));
-    crate::types::object_boundary::runtime_param_boundary(param_ty, &source_ty)
+    crate::types::object_boundary::runtime_param_boundary(param_ty, &source_ty).or_else(|| {
+        if !declared {
+            return None;
+        }
+        crate::types::object_boundary::downcast_param_boundary(param_ty, &source_ty, |child, ancestor| {
+            crate::types::class_inherits_from(ctx.classes, child, ancestor)
+                || ctx.type_is_or_implements_interface(child, ancestor)
+        })
+    })
+}
+
+/// Boxes a raw object argument whose class is checked at run time, so the check can read it as
+/// it reads a `mixed` argument.
+fn box_checked_object(ctx: &mut LoweringContext<'_, '_>, value: LoweredValue, span: Span) -> LoweredValue {
+    if ctx.builder.value_php_type(value.value).codegen_repr() == PhpType::Mixed {
+        return value;
+    }
+    coerce_value_for_temp(ctx, value, &PhpType::Mixed, span)
 }
 
 /// Returns the checker-facing type of one argument expression when lowering still knows it.

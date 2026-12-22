@@ -4435,6 +4435,10 @@ fn var_dump_descriptor_rows(
             if is_reflection_backing_slot(metadata, owner_name, prop_name) {
                 return None;
             }
+            // A virtual hooked property has no storage, so PHP's dumps never list it.
+            if metadata.property_hooks.get(prop_name).is_some_and(|hooks| hooks.is_virtual()) {
+                return None;
+            }
             Some(VarDumpRow {
                 key: var_dump_property_key(metadata, owner_name, prop_name),
                 print_r_key: print_r_property_key(metadata, owner_name, prop_name),

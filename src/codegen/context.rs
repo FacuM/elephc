@@ -1625,7 +1625,8 @@ impl<'a> FunctionContext<'a> {
         if !same_storage {
             return Ok(());
         }
-        let symbol = crate::names::static_local_symbol(&self.function.name, &name);
+        let (function, variable) = crate::ir_lower::reflection_metadata::static_storage_owner(&self.function.name, &name);
+        let symbol = crate::names::static_local_symbol(function, variable);
         self.load_value_to_result(value)?;
         abi::emit_store_result_to_symbol(self.emitter, &symbol, &slot_ty, false);
         Ok(())
