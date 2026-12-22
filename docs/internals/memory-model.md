@@ -2067,6 +2067,7 @@ borrowed pointers rather than a second copy of the runtime heap.
 | `_elephc_tls_last_error_fn`, `_elephc_tls_clear_error_fn` | 8 bytes each | Late-bound TLS error-query and error-reset callbacks |
 | `_stream_error_code`, `_stream_error_tls`, `_stream_close_silent` | 8 bytes each | Stream error state and silent-close flag |
 | `_stream_empty_error` | 1 byte | Empty stream-error string storage |
+| `_throwable_trace_index`, `_throwable_trace_live` | 8 bytes per object handle, 8 bytes | Owned trace array of each exception, indexed by PHP object handle, and how many there are. Freeing an object looks at the index only while the count is not zero |
 | `_php_exit_hook`, `_uncaught_report_mode` | 8 bytes each | Hosted-extension shutdown callback and uncaught `__debugInfo()` report mode |
 
 ### Global variables

@@ -83,7 +83,7 @@ pub(super) fn call_can_rebind(host: &Function, call: &Instruction, callee: &Func
 
 /// Detects module-wide observers of the physical PHP activation chain.
 pub(super) fn activation_chain_is_observable(module: &Module) -> bool {
-    module.required_runtime_features.eval_bridge || module.functions.iter()
+    module.required_runtime_features.eval_bridge || module.throwable_traces || module.functions.iter()
         .chain(&module.class_methods).chain(&module.closures).chain(&module.fiber_wrappers)
         .chain(&module.callback_wrappers).chain(&module.extern_callback_trampolines)
         .chain(&module.runtime_callable_invokers).any(|function| {

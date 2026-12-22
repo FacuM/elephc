@@ -735,6 +735,8 @@ pub(super) fn emit_dynamic_new_mixed_candidate(
     if super::super::is_throwable_like_class(ctx, &candidate.class_name) {
         abi::emit_load_temporary_stack_slot(ctx.emitter, object_reg, construction_guard_bytes);
         emit_regular_throwable_creation_line(ctx, result, object_reg, candidate.class_id);
+        abi::emit_reg_move(ctx.emitter, abi::int_result_reg(ctx.emitter), object_reg);
+        emit_throwable_trace_capture(ctx);
     }
     if let Some(constructor) = &candidate.constructor_impl {
         if let Some(arg_container) = constructor_arg_container {

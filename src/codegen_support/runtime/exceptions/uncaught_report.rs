@@ -55,8 +55,9 @@
 //!   trace frame. `#<count> {main}` closes the block. Programs without a `throw` carry no readers
 //!   (the prologue publishes `0`), so only `#0 {main}` is printed for them.
 //!
-//!   The walk happens at REPORT time, not at construction time as in PHP, so every exception of a
-//!   chain prints the frames live at the uncaught throw. That is exact for the usual case
+//!   Programs that `crate::throwable_prelude` selects print the trace stored when the exception
+//!   was created, through the compiled `_throwable_trace_renderer`. For the others the walk
+//!   happens at REPORT time, not at construction time as in PHP, so every exception of a chain prints the frames live at the uncaught throw. That is exact for the usual case
 //!   (constructed and thrown in the same call chain) and diverges for a previous exception built
 //!   in a callee that has since returned, because the activation chain no longer holds those
 //!   frames. Internal-function frames (`#0 [internal function]: ...`, `intdiv(1, 0)`) have no
@@ -114,7 +115,7 @@ const UNCAUGHT_HASH_LEN: usize = 1;
 
 /// Returns the frame-reader options for an uncaught trace: PHP's
 /// `zend.exception_ignore_args=1` hides argument values, while the default (`0`) prints them.
-fn uncaught_trace_options() -> i64 {
+pub(super) fn uncaught_trace_options() -> i64 {
     let ignore_args = crate::codegen_support::ini_overrides().iter().any(|(name, value)| {
         name.eq_ignore_ascii_case("zend.exception_ignore_args") && value == "1"
     });
@@ -146,6 +147,33 @@ pub(crate) const UNCAUGHT_EXIT_STATUS: u32 = 255;
 /// followed by `zend_throw_unwind_exit()`, so the program ends with status 0 after the shutdown
 /// functions. The mode is cleared first, so a shutdown function's uncaught exception is fatal.
 pub(crate) const UNCAUGHT_WARNING_MODE: i64 = 2;
+
+/// Prints the trace the exception in `throwable` was created with, then branches to `done`.
+///
+/// Falls through when the program keeps no traces, and when a builtin published its own frame,
+/// which only the live walk prints.
+fn emit_stored_trace(emitter: &mut Emitter, throwable: &str, done: &str) {
+    let live = "__rt_uncaught_render_one_live";
+    let renderer = abi::secondary_scratch_reg(emitter);
+    abi::emit_load_symbol_to_reg(emitter, renderer, "_uncaught_internal_frame_valid", 0);
+    match emitter.target.arch {
+        Arch::AArch64 => emitter.instruction(&format!("cbnz {renderer}, {live}")), // a builtin frame belongs before the live ones
+        Arch::X86_64 => {
+            emitter.instruction(&format!("test {renderer}, {renderer}"));       // did a builtin publish its own frame?
+            emitter.instruction(&format!("jnz {live}"));                        // it belongs before the live ones
+        }
+    }
+    abi::emit_load_symbol_to_reg(emitter, renderer, "_throwable_trace_renderer", 0);
+    abi::emit_branch_if_zero_wide(emitter, renderer, live);
+    abi::emit_reg_move(emitter, abi::int_arg_reg_name(emitter.target, 0), throwable);
+    abi::emit_call_reg(emitter, renderer);
+    let (pointer, length) = abi::string_result_regs(emitter);
+    abi::emit_reg_move(emitter, abi::int_arg_reg_name(emitter.target, 0), pointer);
+    abi::emit_reg_move(emitter, abi::int_arg_reg_name(emitter.target, 1), length);
+    abi::emit_call_label(emitter, "__rt_stdout_write");
+    abi::emit_jump(emitter, done);
+    emitter.label(live);
+}
 
 /// Emits `__rt_report_uncaught_exception` and its helpers; the report never returns.
 pub fn emit_report_uncaught_exception(emitter: &mut Emitter) {
@@ -370,6 +398,7 @@ pub fn emit_report_uncaught_exception(emitter: &mut Emitter) {
     abi::emit_symbol_address(emitter, "x0", "_uncaught_exc_stack_trace");
     emitter.instruction(&format!("mov x1, #{}", UNCAUGHT_STACK_TRACE_LEN));     // "\nStack trace:\n"
     emitter.instruction("bl __rt_stdout_write");                                // open the trace block
+    emit_stored_trace(emitter, "x19", "__rt_uncaught_render_one_done");
     emitter.instruction("mov x0, #0");                                          // a synthetic builtin frame takes index 0
     emitter.instruction("bl __rt_uncaught_write_internal_frame");               // x0 = 1 when a builtin frame was printed
     emitter.instruction("bl __rt_uncaught_write_trace");                        // one `#n file(line): call(args)` line per live frame; x0 = frame count
@@ -385,6 +414,7 @@ pub fn emit_report_uncaught_exception(emitter: &mut Emitter) {
     abi::emit_symbol_address(emitter, "x0", "_uncaught_exc_main");
     emitter.instruction(&format!("mov x1, #{}", UNCAUGHT_MAIN_LEN));            // " {main}"
     emitter.instruction("bl __rt_stdout_write");                                // the pseudo-frame every PHP trace ends with
+    emitter.label("__rt_uncaught_render_one_done");
     emitter.instruction("ldr x19, [sp]");                                       // restore the caller's callee-saved register
     emitter.instruction("ldp x29, x30, [sp, #16]");                             // restore frame pointer and return address
     emitter.instruction("add sp, sp, #32");                                     // release the frame
@@ -832,6 +862,7 @@ fn emit_report_uncaught_exception_x86_64(emitter: &mut Emitter) {
     abi::emit_symbol_address(emitter, "rdi", "_uncaught_exc_stack_trace");
     emitter.instruction(&format!("mov esi, {}", UNCAUGHT_STACK_TRACE_LEN));     // "\nStack trace:\n"
     emitter.instruction("call __rt_stdout_write");                              // open the trace block
+    emit_stored_trace(emitter, "r12", "__rt_uncaught_render_one_done");
     emitter.instruction("xor eax, eax");                                        // a synthetic builtin frame takes index 0
     emitter.instruction("call __rt_uncaught_write_internal_frame");             // rax = 1 when a builtin frame was printed
     emitter.instruction("call __rt_uncaught_write_trace");                      // one `#n file(line): call(args)` line per live frame; rax = frame count
@@ -847,6 +878,7 @@ fn emit_report_uncaught_exception_x86_64(emitter: &mut Emitter) {
     abi::emit_symbol_address(emitter, "rdi", "_uncaught_exc_main");
     emitter.instruction(&format!("mov esi, {}", UNCAUGHT_MAIN_LEN));            // " {main}"
     emitter.instruction("call __rt_stdout_write");                              // the pseudo-frame every PHP trace ends with
+    emitter.label("__rt_uncaught_render_one_done");
     emitter.instruction("pop r13");                                             // restore the caller's callee-saved register
     emitter.instruction("pop r12");                                             // restore the caller's callee-saved register
     emitter.instruction("pop rbp");                                             // restore the caller frame pointer

@@ -264,8 +264,21 @@ pub(super) fn builtin_exception_get_previous_method() -> ClassMethod {
 }
 
 /// Returns a synthetic `ClassMethod` for `Exception::__toString()`.
-/// Body returns `$this->message` cast to `string`.
+/// Body calls the function that prints the exception with its trace; a program that cannot reach
+/// it returns `$this->message`.
 pub(super) fn builtin_exception_to_string_method() -> ClassMethod {
+    if crate::throwable_prelude::active() {
+        let this = Expr::new(ExprKind::This, crate::span::Span::dummy());
+        let name = Name::from_parts(
+            crate::names::NameKind::FullyQualified,
+            vec![crate::throwable_prelude::TEXT_FUNCTION.to_string()],
+        );
+        return concrete_throwable_method(
+            "__toString",
+            TypeExpr::Str,
+            Expr::new(ExprKind::FunctionCall { name, args: vec![this] }, crate::span::Span::dummy()),
+        );
+    }
     concrete_throwable_method(
         "__toString",
         TypeExpr::Str,

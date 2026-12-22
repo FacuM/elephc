@@ -174,6 +174,7 @@ pub(in crate::codegen::lower_inst) fn lower_object_new(ctx: &mut FunctionContext
     if super::super::is_throwable_like_class(ctx, &class_name) {
         ctx.load_value_to_result(result)?;
         emit_regular_throwable_creation_line(ctx, result, abi::int_result_reg(ctx.emitter), class_id);
+        emit_throwable_trace_capture(ctx);
     }
     if let Some(constructor) = constructor_impl {
         emit_constructor_call(

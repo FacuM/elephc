@@ -11,6 +11,7 @@ mod callables;
 mod classes;
 mod dynamic_references;
 mod native_references;
+mod throwable_trace;
 mod static_members;
 
 use super::function_variants;
@@ -27,3 +28,4 @@ pub(super) use dynamic_references::*;
 pub(super) use static_members::*;
 
 pub(super) use native_references::emit_native_reference_metadata;
+pub(super) use throwable_trace::emit_throwable_trace_renderer;

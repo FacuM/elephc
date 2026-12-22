@@ -922,7 +922,7 @@ var_dump($reflection->getAttributes()[0]->newInstance());
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "exception traces and __toString() omit frames below the reflector"]
+    #[ignore = "a frame does not name the line of the attribute it instantiates"]
 fn test_php_src_reflection_reflectionattribute_newinstance_exception() {
     let out = run_case(r#"<?php
 
@@ -3735,7 +3735,6 @@ try {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "exception traces and __toString() omit frames below the reflector"]
 fn test_php_src_reflection_reflectionclass_newinstanceargs_002() {
     let out = run_case(r#"<?php
 class A {
@@ -5273,7 +5272,7 @@ var_dump($reflection->getTrace());
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "exception traces and __toString() omit frames below the reflector"]
+    #[ignore = "a trace has no frame for a native builtin such as call_user_func()"]
 fn test_php_src_reflection_reflectionfiber_notrace_2() {
     let out = run_case(r#"<?php
 
@@ -6427,7 +6426,6 @@ var_dump($methodInfo->isConstructor());
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "exception traces and __toString() omit frames below the reflector"]
 fn test_php_src_reflection_reflectionmethod_constructor_error1() {
     let out = run_case(r#"<?php
 
@@ -7197,7 +7195,6 @@ try {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "exception traces and __toString() omit frames below the reflector"]
 fn test_php_src_reflection_reflectionmethod_invokeargs_error1() {
     let out = run_case(r#"<?php
 
@@ -7466,7 +7463,6 @@ try {
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "exception traces and __toString() omit frames below the reflector"]
 fn test_php_src_reflection_reflectionmethod_invoke_error2() {
     let out = run_case(r#"<?php
 
@@ -12430,7 +12426,7 @@ print_r((new ReflectionProperty(B::class, 'prop'))->getValue(new A()).PHP_EOL);
 
 /// Replays php-src `ext/reflection/tests/test.phpt`.
 #[test]
-    #[ignore = "exception traces and __toString() omit frames below the reflector"]
+    #[ignore = "a constant expression that warns is evaluated at compile time"]
 fn test_php_src_reflection_bug76536() {
     let out = run_case(r#"<?php
 class SomeConstants {const SOME_CONSTANT = "0foo" % 5; }

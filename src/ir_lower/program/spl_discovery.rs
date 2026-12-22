@@ -63,6 +63,10 @@ pub(super) fn referenced_builtin_spl_methods(module: &Module) -> Vec<(String, St
             }
         }
     }
+    // String conversions reach the printers of the two root exceptions through the vtable alone.
+    if module.throwable_traces {
+        methods.extend(["Error", "Exception"].map(|class| (class.to_string(), "__tostring".to_string())));
+    }
     // Opaque eval can reach native methods without enabling optional providers. Regex iterator
     // bodies introduce preg_* calls, so only an already enabled regex surface may demand them
     // implicitly. Ordinary EIR references below still lower explicit iterator use as before.

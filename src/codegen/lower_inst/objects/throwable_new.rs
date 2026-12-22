@@ -39,7 +39,18 @@ pub(super) fn lower_builtin_throwable_new(
     emit_throwable_code_field(ctx, inst.operands.get(1).copied())?;
     emit_throwable_previous_field(ctx, inst.operands.get(2).copied())?;
     restore_throwable_after_init(ctx);
+    emit_throwable_trace_capture(ctx);
     store_if_result(ctx, inst)
+}
+
+/// Stores the current call stack as the trace of the exception in the integer result register.
+///
+/// The register still holds the exception afterwards. Programs that never look at a trace emit
+/// nothing.
+pub(super) fn emit_throwable_trace_capture(ctx: &mut FunctionContext<'_>) {
+    if ctx.module.throwable_traces {
+        abi::emit_call_label(ctx.emitter, "__rt_throwable_trace_capture");
+    }
 }
 
 /// Returns true for builtin classes that share PHP's compact Throwable payload.

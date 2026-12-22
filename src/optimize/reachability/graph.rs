@@ -137,7 +137,13 @@ pub fn compute(
     // in extern function signatures and in fields of other extern classes. Keeping every
     // declared one costs nothing and keeps `$ptr->field` lowering able to find the layout.
     state.reach.classes.extend(state.index.extern_classes.iter().cloned());
-    for name in options.exported_functions {
+    // Only `Exception::__toString()` and the runtime call these, so no PHP call names them.
+    let printers: &[&str] = if crate::throwable_prelude::active() {
+        &[crate::throwable_prelude::TRACE_FUNCTION, crate::throwable_prelude::TEXT_FUNCTION]
+    } else {
+        &[]
+    };
+    for name in options.exported_functions.iter().map(String::as_str).chain(printers.iter().copied()) {
         let name = php_symbol_key(name);
         if let Some((class, method)) = name.split_once("::") {
             state.reach.classes.insert(class.to_string());

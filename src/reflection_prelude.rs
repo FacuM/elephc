@@ -229,6 +229,8 @@ pub fn inject_if_used(
 ) -> Program {
     set_active(false);
     crate::compiler_stack::with_compiler_stack(|| {
+        // Every front end injects this prelude, so the smaller one below needs no call of its own.
+        let program = crate::throwable_prelude::inject_if_used(program);
         if !crate::ir_lower::body_contains_eval_call(&program) {
             if !force && !crate::types::checker::program_names_reflection(&program) {
                 return program;

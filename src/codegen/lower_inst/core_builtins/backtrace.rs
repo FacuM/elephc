@@ -30,7 +30,9 @@ const TRACE_LIMIT_OFFSET: usize = 8;
 const TRACE_COUNT_OFFSET: usize = 16;
 const TRACE_OPTIONS_OFFSET: usize = 24;
 const TRACE_ARRAY_OFFSET: usize = 32;
-const PRINT_TRACE_STATE_BYTES: usize = 32;
+/// The coroutine whose frames are being walked, or zero on the main stack.
+const TRACE_COROUTINE_OFFSET: usize = 40;
+const PRINT_TRACE_STATE_BYTES: usize = 48;
 const CALLBACK_LINE_OFFSET: usize = 0;
 const CALLBACK_OPTIONS_OFFSET: usize = 8;
 const CALLBACK_ARG_COUNT_OFFSET: usize = 16;
@@ -167,7 +169,11 @@ fn publish_call_site(
     if !ctx.backtrace_enabled || !instruction_may_enter_php_frame(ctx, inst) {
         return Ok(());
     }
-    let line = i64::from(inst.span.map_or(0, |span| span.line));
+    // A call without a position is made by a generated adapter (a constructor entry, a callable
+    // wrapper): its callee was called from the line that entered the adapter, already published.
+    let Some(line) = inst.span.map(|span| i64::from(span.line)).filter(|line| *line > 0) else {
+        return Ok(());
+    };
     let scratch = abi::int_result_reg(ctx.emitter);
     abi::emit_load_int_immediate(ctx.emitter, scratch, line);
     abi::emit_store_reg_to_symbol(ctx.emitter, scratch, "_php_backtrace_next_line", 0);
@@ -427,20 +433,13 @@ fn emit_trace(
         TRACE_COUNT_OFFSET,
     );
     if let Some(coroutine) = coroutine {
+        // The trace of one coroutine ends with its own stack.
+        abi::emit_store_to_sp(ctx.emitter, abi::int_result_reg(ctx.emitter), TRACE_COROUTINE_OFFSET);
         load_coroutine_frame_head(ctx, coroutine)?;
+        abi::emit_store_to_sp(ctx.emitter, abi::int_result_reg(ctx.emitter), TRACE_CURSOR_OFFSET);
     } else {
-        abi::emit_load_symbol_to_reg(
-            ctx.emitter,
-            abi::int_result_reg(ctx.emitter),
-            "_exc_call_frame_top",
-            0,
-        );
+        start_trace_cursor(ctx);
     }
-    abi::emit_store_to_sp(
-        ctx.emitter,
-        abi::int_result_reg(ctx.emitter),
-        TRACE_CURSOR_OFFSET,
-    );
 
     let loop_label = ctx.next_label("debug_backtrace_walk");
     let next_label = ctx.next_label("debug_backtrace_next_frame");
@@ -570,11 +569,27 @@ fn increment_trace_count(ctx: &mut FunctionContext<'_>) {
     abi::emit_store_to_sp(ctx.emitter, count_reg, TRACE_COUNT_OFFSET);
 }
 
-/// Advances the walk cursor to the preceding activation record.
+/// Puts the walk cursor on the innermost activation of the running stack.
+fn start_trace_cursor(ctx: &mut FunctionContext<'_>) {
+    let result = abi::int_result_reg(ctx.emitter);
+    abi::emit_load_symbol_to_reg(ctx.emitter, result, "_fiber_current", 0);
+    abi::emit_store_to_sp(ctx.emitter, result, TRACE_COROUTINE_OFFSET);
+    abi::emit_load_symbol_to_reg(ctx.emitter, result, "_exc_call_frame_top", 0);
+    abi::emit_store_to_sp(ctx.emitter, result, TRACE_CURSOR_OFFSET);
+}
+
+/// Advances the walk cursor to the preceding activation record, crossing from a coroutine to the
+/// stack that resumed it.
 fn advance_trace_cursor(ctx: &mut FunctionContext<'_>) {
     let cursor_reg = abi::int_result_reg(ctx.emitter);
+    let same_stack = ctx.next_label("trace_same_stack");
     abi::emit_load_temporary_stack_slot(ctx.emitter, cursor_reg, TRACE_CURSOR_OFFSET);
     abi::emit_load_from_address(ctx.emitter, cursor_reg, cursor_reg, 0);
+    abi::emit_branch_if_int_result_nonzero(ctx.emitter, &same_stack);
+    let slot = abi::int_arg_reg_name(ctx.emitter.target, 0);
+    abi::emit_temporary_stack_address(ctx.emitter, slot, TRACE_COROUTINE_OFFSET);
+    abi::emit_call_label(ctx.emitter, "__rt_coroutine_outer_frames");
+    ctx.emitter.label(&same_stack);
     abi::emit_store_to_sp(ctx.emitter, cursor_reg, TRACE_CURSOR_OFFSET);
 }
 
@@ -711,17 +726,20 @@ fn capture_callback_argument_count(ctx: &mut FunctionContext<'_>) -> Result<()> 
             .local_slot_by_name(crate::func_args::HIDDEN_ARGS_PARAM)
             .expect("optional argument-count metadata requires a hidden collector");
         ctx.load_local_to_result(collector)?;
+        abi::emit_call_label(ctx.emitter, "__rt_backtrace_arg_list");
+        abi::emit_push_reg(ctx.emitter, abi::int_result_reg(ctx.emitter));
         match ctx.emitter.target.arch {
             Arch::AArch64 => ctx.emitter.instruction("ldr x0, [x0, #24]"),      // load the hidden caller argument count
             Arch::X86_64 => ctx.emitter.instruction("mov rax, QWORD PTR [rax + 24]"), // load the hidden caller argument count
         }
         abi::emit_call_label(ctx.emitter, "__rt_mixed_unbox");
-        match ctx.emitter.target.arch {
-            Arch::AArch64 => abi::emit_store_to_sp(ctx.emitter, "x1", CALLBACK_ARG_COUNT_OFFSET),
-            Arch::X86_64 => {
-                abi::emit_store_to_sp(ctx.emitter, "rdi", CALLBACK_ARG_COUNT_OFFSET)
-            }
-        }
+        let count = match ctx.emitter.target.arch {
+            Arch::AArch64 => "x1",
+            Arch::X86_64 => "rdi",
+        };
+        abi::emit_store_to_sp(ctx.emitter, count, CALLBACK_ARG_COUNT_OFFSET + 16);
+        abi::emit_pop_reg(ctx.emitter, abi::int_result_reg(ctx.emitter));
+        abi::emit_call_label(ctx.emitter, "__rt_decref_array");
         return Ok(());
     }
 
@@ -826,20 +844,25 @@ fn emit_argument_array_from_live_locals(ctx: &mut FunctionContext<'_>) -> Result
     allocate_mixed_array(ctx, parameters.len());
     abi::emit_push_reg(ctx.emitter, abi::int_result_reg(ctx.emitter));
     for (name, _) in parameters {
-        let Some(slot) = ctx.local_slot_by_name(&name) else {
+        // A parameter the body writes lives in its copy-on-write shadow.
+        let shadow = ctx.local_slot_by_name(&format!("{name}#cow"));
+        let Some(slot) = shadow.or_else(|| ctx.local_slot_by_name(&name)) else {
             continue;
         };
-        let ty = ctx.load_local_to_result(slot)?;
-        let borrowed_box = matches!(ty.codegen_repr(), PhpType::Mixed | PhpType::Union(_));
-        // A `?ptr<T>` parameter keeps its union, so address 0 is PHP null.
-        let box_ty = ctx.local_mixed_box_type(slot)?;
-        let sensitive = super::backtrace_sensitive::is_sensitive(ctx, &name);
-        if sensitive {
-            super::backtrace_sensitive::wrap_value(ctx, &box_ty)?;
-        } else if !borrowed_box {
-            emit_box_current_value_as_mixed(ctx.emitter, &box_ty);
+        // Storing a value of another type empties the shadow and moves the name to a new slot.
+        let retyped = shadow.and_then(|shadow| ctx.last_local_slot_by_name(&name, shadow));
+        if let Some(retyped) = retyped {
+            let (moved, done) = (ctx.next_label("trace_argument_moved"), ctx.next_label("trace_argument_done"));
+            ctx.load_local_to_result(slot)?;
+            abi::emit_branch_if_int_result_zero(ctx.emitter, &moved);
+            append_live_argument(ctx, &name, slot)?;
+            abi::emit_jump(ctx.emitter, &done);
+            ctx.emitter.label(&moved);
+            append_live_argument(ctx, &name, retyped)?;
+            ctx.emitter.label(&done);
+        } else {
+            append_live_argument(ctx, &name, slot)?;
         }
-        append_box_to_saved_array(ctx, sensitive || !borrowed_box);
     }
     if let Some(hidden_args) = ctx.local_slot_by_name(crate::func_args::HIDDEN_ARGS_PARAM) {
         let hidden_ty = ctx.local_php_type(hidden_args)?;
@@ -866,6 +889,39 @@ fn emit_argument_array_from_live_locals(ctx: &mut FunctionContext<'_>) -> Result
     Ok(())
 }
 
+/// Boxes the value a parameter's slot holds and appends it to the array saved on the stack.
+fn append_live_argument(ctx: &mut FunctionContext<'_>, name: &str, slot: crate::ir::LocalSlotId) -> Result<()> {
+    let ty = ctx.load_local_to_result(slot)?;
+    let borrowed_box = matches!(ty.codegen_repr(), PhpType::Mixed | PhpType::Union(_));
+    // A `?ptr<T>` parameter keeps its union, so address 0 is PHP null.
+    let box_ty = ctx.local_mixed_box_type(slot)?;
+    let sensitive = super::backtrace_sensitive::is_sensitive(ctx, name);
+    if sensitive {
+        super::backtrace_sensitive::wrap_value(ctx, &box_ty)?;
+    } else if !borrowed_box {
+        emit_box_current_value_as_mixed(ctx.emitter, &box_ty);
+    }
+    append_box_to_saved_array(ctx, sensitive || !borrowed_box);
+    Ok(())
+}
+
+/// Takes an owner of the collector in the integer result register, as a list the readers can index.
+///
+/// Only a collector of boxed values can be a hash; typed ones stay borrowed.
+fn retain_argument_list(ctx: &mut FunctionContext<'_>, element_ty: &PhpType) {
+    if matches!(element_ty.codegen_repr(), PhpType::Mixed | PhpType::Union(_)) {
+        abi::emit_call_label(ctx.emitter, "__rt_backtrace_arg_list");
+    }
+}
+
+/// Pops the collector `retain_argument_list` prepared and drops the owner it took.
+fn release_argument_list(ctx: &mut FunctionContext<'_>, element_ty: &PhpType) {
+    abi::emit_pop_reg(ctx.emitter, abi::int_result_reg(ctx.emitter));
+    if matches!(element_ty.codegen_repr(), PhpType::Mixed | PhpType::Union(_)) {
+        abi::emit_call_label(ctx.emitter, "__rt_decref_array");
+    }
+}
+
 /// Appends an indexed-array range into the boxed-Mixed destination saved on the stack.
 fn append_argument_array_range(
     ctx: &mut FunctionContext<'_>,
@@ -874,6 +930,7 @@ fn append_argument_array_range(
     sensitive: bool,
 ) -> Result<()> {
     let result_reg = abi::int_result_reg(ctx.emitter).to_string();
+    retain_argument_list(ctx, element_ty);
     abi::emit_push_reg(ctx.emitter, &result_reg);
     abi::emit_reserve_temporary_stack(ctx.emitter, 32);
     abi::emit_load_int_immediate(ctx.emitter, &result_reg, start as i64);
@@ -898,8 +955,7 @@ fn append_argument_array_range(
     abi::emit_jump(ctx.emitter, &loop_label);
     ctx.emitter.label(&done);
     abi::emit_release_temporary_stack(ctx.emitter, 32);
-    let discard = abi::secondary_scratch_reg(ctx.emitter);
-    abi::emit_pop_reg(ctx.emitter, discard);
+    release_argument_list(ctx, element_ty);
     Ok(())
 }
 
@@ -1108,17 +1164,7 @@ pub(super) fn lower_debug_print_backtrace(
         abi::int_result_reg(ctx.emitter),
         TRACE_COUNT_OFFSET,
     );
-    abi::emit_load_symbol_to_reg(
-        ctx.emitter,
-        abi::int_result_reg(ctx.emitter),
-        "_exc_call_frame_top",
-        0,
-    );
-    abi::emit_store_to_sp(
-        ctx.emitter,
-        abi::int_result_reg(ctx.emitter),
-        TRACE_CURSOR_OFFSET,
-    );
+    start_trace_cursor(ctx);
 
     let loop_label = ctx.next_label("debug_print_backtrace_walk");
     let next_label = ctx.next_label("debug_print_backtrace_next_frame");
@@ -1416,6 +1462,7 @@ fn emit_printed_argument_array_range(
     sensitive: bool,
 ) -> Result<()> {
     let source_reg = abi::int_result_reg(ctx.emitter).to_string();
+    retain_argument_list(ctx, element_ty);
     abi::emit_push_reg(ctx.emitter, &source_reg);
     abi::emit_reserve_temporary_stack(ctx.emitter, 32);
     abi::emit_load_int_immediate(ctx.emitter, &source_reg, start as i64);
@@ -1454,8 +1501,7 @@ fn emit_printed_argument_array_range(
     abi::emit_jump(ctx.emitter, &loop_label);
     ctx.emitter.label(&range_done);
     abi::emit_release_temporary_stack(ctx.emitter, 32);
-    let discard = abi::secondary_scratch_reg(ctx.emitter);
-    abi::emit_pop_reg(ctx.emitter, discard);
+    release_argument_list(ctx, element_ty);
     emit_printed_actual_count_guard(ctx, 0, all_done);
     Ok(())
 }

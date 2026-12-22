@@ -1,5 +1,6 @@
 //! Purpose:
-//! Emits the compact PHP value formatter used by AOT `debug_print_backtrace()`.
+//! Emits the compact PHP value formatter used by AOT `debug_print_backtrace()`, and the routine
+//! that turns a frame's collected surplus arguments into a list.
 //!
 //! Called from:
 //! - Per-call-site AOT backtrace frame readers emitted by `crate::codegen`.
@@ -14,11 +15,109 @@ use crate::codegen_support::platform::Arch;
 
 /// Emits `__rt_backtrace_print_arg` for the active target.
 pub(crate) fn emit_backtrace_print_arg(emitter: &mut Emitter) {
+    emit_backtrace_arg_list(emitter);
     if emitter.target.arch == Arch::X86_64 {
         emit_backtrace_print_arg_x86_64(emitter);
         return;
     }
     emit_backtrace_print_arg_aarch64(emitter);
+}
+
+/// Emits `__rt_backtrace_arg_list`, which returns an owned indexed list of a collector's values.
+///
+/// A call through a callable that unpacks a runtime container collects surplus arguments in a
+/// hash, while the frame readers index a list. An indexed collector is only retained. The
+/// collector arrives, and the list returns, in the integer result register.
+fn emit_backtrace_arg_list(emitter: &mut Emitter) {
+    const LIST: usize = 8;
+    const SOURCE: usize = 16;
+    const CURSOR: usize = 24;
+    const VALUE: usize = 32;
+    let result = abi::int_result_reg(emitter);
+    let [first, second] = [0, 1].map(|index| abi::int_arg_reg_name(emitter.target, index));
+    let (indexed, next, scalar, done) = (
+        "__rt_backtrace_arg_list_indexed", "__rt_backtrace_arg_list_next",
+        "__rt_backtrace_arg_list_scalar", "__rt_backtrace_arg_list_done",
+    );
+    emitter.blank();
+    emitter.comment("--- runtime: backtrace_arg_list ---");
+    emitter.label_global("__rt_backtrace_arg_list");
+    abi::emit_frame_prologue(emitter, 48);
+    abi::store_at_offset(emitter, result, SOURCE);
+    abi::emit_call_label(emitter, "__rt_heap_kind");
+    match emitter.target.arch {
+        Arch::AArch64 => {
+            emitter.instruction("cmp x0, #3");                                  // is the collector a hash?
+            emitter.instruction(&format!("b.ne {indexed}"));                    // the readers index any other collector directly
+        }
+        Arch::X86_64 => {
+            emitter.instruction("cmp rax, 3");                                  // is the collector a hash?
+            emitter.instruction(&format!("jne {indexed}"));                     // the readers index any other collector directly
+        }
+    }
+    abi::emit_load_int_immediate(emitter, first, 4);
+    abi::emit_load_int_immediate(emitter, second, 8);
+    abi::emit_call_label(emitter, "__rt_array_new");
+    crate::codegen_support::arrays::emit_array_value_type_stamp(emitter, result, &crate::types::PhpType::Mixed);
+    abi::store_at_offset(emitter, result, LIST);
+    abi::emit_load_int_immediate(emitter, second, 0);
+    abi::store_at_offset(emitter, second, CURSOR);
+    // -- append the values in insertion order --
+    emitter.label(next);
+    abi::load_at_offset(emitter, first, SOURCE);
+    abi::load_at_offset(emitter, second, CURSOR);
+    abi::emit_call_label(emitter, "__rt_hash_iter_next_value");
+    abi::store_at_offset(emitter, result, CURSOR);
+    match emitter.target.arch {
+        Arch::AArch64 => {
+            emitter.instruction("cmn x0, #1");                                  // did the walk pass the last entry?
+            emitter.instruction(&format!("b.eq {done}"));                       // the list holds every value
+            emitter.instruction("cmp x5, #7");                                  // does the entry hold a boxed value?
+            emitter.instruction(&format!("b.ne {scalar}"));                     // box the other storage forms
+            emitter.instruction("mov x1, x3");                                  // append the entry's own box
+        }
+        Arch::X86_64 => {
+            emitter.instruction("cmp rax, -1");                                 // did the walk pass the last entry?
+            emitter.instruction(&format!("je {done}"));                         // the list holds every value
+            emitter.instruction("cmp r9, 7");                                   // does the entry hold a boxed value?
+            emitter.instruction(&format!("jne {scalar}"));                      // box the other storage forms
+            emitter.instruction("mov rsi, rcx");                                // append the entry's own box
+        }
+    }
+    abi::load_at_offset(emitter, first, LIST);
+    abi::emit_call_label(emitter, "__rt_array_push_refcounted");
+    abi::store_at_offset(emitter, result, LIST);
+    abi::emit_jump(emitter, next);
+    emitter.label(scalar);
+    match emitter.target.arch {
+        Arch::AArch64 => {
+            emitter.instruction("mov x0, x5");                                  // pass the entry's value tag
+            emitter.instruction("mov x1, x3");                                  // pass the low payload word
+            emitter.instruction("mov x2, x4");                                  // pass the high payload word
+        }
+        Arch::X86_64 => {
+            emitter.instruction("mov rax, r9");                                 // pass the entry's value tag
+            emitter.instruction("mov rdi, rcx");                                // pass the low payload word
+            emitter.instruction("mov rsi, r8");                                 // pass the high payload word
+        }
+    }
+    abi::emit_call_label(emitter, "__rt_mixed_from_value");
+    abi::store_at_offset(emitter, result, VALUE);
+    abi::emit_reg_move(emitter, second, result);
+    abi::load_at_offset(emitter, first, LIST);
+    abi::emit_call_label(emitter, "__rt_array_push_refcounted");
+    abi::store_at_offset(emitter, result, LIST);
+    abi::load_at_offset(emitter, result, VALUE);
+    abi::emit_call_label(emitter, "__rt_decref_mixed");
+    abi::emit_jump(emitter, next);
+    emitter.label(indexed);
+    abi::load_at_offset(emitter, result, SOURCE);
+    abi::store_at_offset(emitter, result, LIST);
+    abi::emit_call_label(emitter, "__rt_incref");
+    emitter.label(done);
+    abi::load_at_offset(emitter, result, LIST);
+    abi::emit_frame_restore(emitter, 48);
+    abi::emit_return(emitter);
 }
 
 /// Emits the AArch64 compact backtrace argument formatter.

@@ -140,6 +140,8 @@ pub struct Module {
     /// Whether reflectors are the prelude's PHP classes; codegen may run on another thread than
     /// the front end, so the choice travels with the module.
     pub reflection_prelude: bool,
+    /// Whether exceptions keep the call stack they were created on (`crate::throwable_prelude`).
+    pub throwable_traces: bool,
     pub class_methods: Vec<Function>,
     pub closures: Vec<Function>,
     /// Entry remapping for explicit-scope binds whose source closure is selected at runtime.
@@ -257,6 +259,7 @@ impl Module {
             apm_rules: None,
             functions: Vec::new(),
             reflection_prelude: false,
+            throwable_traces: false,
             class_methods: Vec::new(),
             closures: Vec::new(),
             closure_scope_variants: Vec::new(),
@@ -410,7 +413,7 @@ impl Module {
     /// two: it keeps every method call when this holds, and never splices a body that keeps a
     /// snapshot, so a method frame a backtrace could list always stays a real frame.
     pub(crate) fn calls_php_backtrace(&self) -> bool {
-        if self.required_runtime_features.eval_bridge {
+        if self.required_runtime_features.eval_bridge || self.throwable_traces {
             return true;
         }
         self.function_bodies()

@@ -612,6 +612,7 @@ fn finalize_user_asm(
     }
     user_asm.push('\n');
     user_asm.push_str(&user_data);
+    user_asm.push_str(&runtime_metadata::emit_throwable_trace_renderer(module));
     user_asm.push_str(&emit_native_reference_metadata(module)?);
     let mut exported: HashSet<String> = exported_functions
         .values()

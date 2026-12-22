@@ -971,6 +971,10 @@ pub enum CoreBuiltinOp {
     ///
     /// Operand: the number `ReserveObjectHandle` returned.
     ReturnObjectHandle = 42,
+    /// Moves an exception to the line and the stack the engine would have created it on.
+    ///
+    /// Operands: the exception, its line and its trace, which is retained.
+    PlaceThrowable = 43,
 }
 
 impl CoreBuiltinOp {
@@ -1017,6 +1021,7 @@ impl CoreBuiltinOp {
             | Self::EchoIfFlagSet
             | Self::ReserveObjectHandle
             | Self::ReturnObjectHandle
+            | Self::PlaceThrowable
             | Self::ArrayReferenceId => BuiltinResultOwnership::NonHeap,
         }
     }
@@ -1072,6 +1077,7 @@ impl CoreBuiltinOp {
             40 => Some(Self::CoroutinePart),
             41 => Some(Self::ReserveObjectHandle),
             42 => Some(Self::ReturnObjectHandle),
+            43 => Some(Self::PlaceThrowable),
             _ => None,
         }
     }
@@ -1118,7 +1124,7 @@ impl CoreBuiltinOp {
             | Self::AssertCallbackSettle => 0,
             Self::PublishCallStrictness | Self::ReturnObjectHandle => 1,
             Self::GetDefinedFunctions => 1,
-            Self::EchoIfFlagSet => 3,
+            Self::EchoIfFlagSet | Self::PlaceThrowable => 3,
         }
     }
 
@@ -1126,7 +1132,7 @@ impl CoreBuiltinOp {
     pub const fn effects(self) -> Effects {
         use Effects as E;
         match self {
-            Self::StrZero => Effects::from_bits_retain(
+            Self::StrZero | Self::PlaceThrowable => Effects::from_bits_retain(
                 E::READS_HEAP.bits() | E::WRITES_HEAP.bits(),
             ),
             Self::DiagnosticCallerLine => Effects::from_bits_retain(

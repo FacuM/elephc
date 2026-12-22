@@ -2127,7 +2127,15 @@ fn decl_fn_elephc_refl_arity() -> Stmt {
                 vec![],
                 None,
             ),
-            s_throw(e_new("ArgumentCountError", vec![e_binop(e_binop(e_binop(e_binop(e_binop(e_binop(e_binop(e_str("Too few arguments to function "), BinOp::Concat, e_var("label")), BinOp::Concat, e_str("(), ")), BinOp::Concat, e_var("given")), BinOp::Concat, e_str(" passed and ")), BinOp::Concat, e_ternary(e_var("exact"), e_str("exactly "), e_str("at least "))), BinOp::Concat, e_var("required")), BinOp::Concat, e_str(" expected"))])),
+            s_assign("error", e_new("ArgumentCountError", vec![e_binop(e_binop(e_binop(e_binop(e_binop(e_binop(e_binop(e_str("Too few arguments to function "), BinOp::Concat, e_var("label")), BinOp::Concat, e_str("(), ")), BinOp::Concat, e_var("given")), BinOp::Concat, e_str(" passed and ")), BinOp::Concat, e_ternary(e_var("exact"), e_str("exactly "), e_str("at least "))), BinOp::Concat, e_var("required")), BinOp::Concat, e_str(" expected"))])),
+            s_assign("at", e_call("strpos", vec![e_var("label"), e_str("::")])),
+            s_assign("frame", e_ternary(e_binop(e_var("at"), BinOp::StrictEq, e_bool(false)), e_array_assoc(vec![(e_str("function"), e_var("label")), (e_str("args"), e_var("args"))]), e_array_assoc(vec![(e_str("function"), e_call("substr", vec![e_var("label"), e_binop(e_var("at"), BinOp::Add, e_int(2))])), (e_str("class"), e_call("substr", vec![e_var("label"), e_int(0), e_var("at")])), (e_str("type"), e_ternary(e_binop(e_index(e_var("f"), e_str("flags")), BinOp::BitAnd, e_int(16)), e_str("::"), e_str("->"))), (e_str("args"), e_var("args"))]))),
+            s_assign("trace", e_array(vec![e_var("frame")])),
+            s_foreach(e_method_call(e_var("error"), "getTrace", vec![]), None, "outer", vec![
+                s_array_push("trace", e_var("outer")),
+            ]),
+            s_expr(e_call("__elephc_refl_op_place", vec![e_var("error"), e_null_coalesce(e_index(e_var("f"), e_str("from")), e_method_call(e_var("error"), "getLine", vec![])), e_var("trace")])),
+            s_throw(e_var("error")),
         ])
         .build()
 }
@@ -6341,9 +6349,18 @@ fn decl_class_reflectionclass() -> Stmt {
         )
         .method(
             method("newInstanceArgs")
-                .param_default("args", t_array(), e_array(vec![]))
+                .param_default("args", t_mixed(), e_array(vec![]))
+                .param_attr_with("__ElephcType", vec![e_str("array")])
                 .returns(t_nullable(t_class("object")))
                 .body(vec![
+                    s_if(
+                        e_not(e_call("is_array", vec![e_var("args")])),
+                        vec![
+                            s_throw(e_new("TypeError", vec![e_binop(e_binop(e_str("ReflectionClass::newInstanceArgs(): Argument #1 ($args) must be of type array, "), BinOp::Concat, e_call("__elephc_refl_given", vec![e_var("args")])), BinOp::Concat, e_str(" given"))])),
+                        ],
+                        vec![],
+                        None,
+                    ),
                     s_return(e_method_call(e_this(), "__elephc_new", vec![e_var("args")])),
                 ]),
         )
@@ -7455,6 +7472,17 @@ fn decl_class_reflectionconstant() -> Stmt {
         .build()
 }
 
+/// `__elephc_refl_op_place` — transcribed from the PHP form.
+fn decl_fn_elephc_refl_op_place() -> Stmt {
+    function("__elephc_refl_op_place")
+        .param("error", t_class("Throwable"))
+        .param("line", TypeExpr::Int)
+        .param("trace", t_array())
+        .keep_unread_params()
+        .returns(TypeExpr::Void)
+        .build()
+}
+
 /// `__elephc_refl_op_reference` — transcribed from the PHP form.
 fn decl_fn_elephc_refl_op_reference() -> Stmt {
     function("__elephc_refl_op_reference")
@@ -8199,6 +8227,7 @@ pub(crate) fn declarations() -> Program {
             decl_class_reflectionzendextension(),
             decl_fn_elephc_refl_global_text(),
             decl_class_reflectionconstant(),
+            decl_fn_elephc_refl_op_place(),
             decl_fn_elephc_refl_op_reference(),
             decl_fn_elephc_refl_reference(),
             decl_class_reflectionreference(),

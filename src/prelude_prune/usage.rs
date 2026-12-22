@@ -141,6 +141,8 @@ pub(crate) struct Usage {
     pub(crate) callable_slot_literals: HashSet<String>,
     /// The program's own `callable` parameter table, built once per collection.
     user_callable_slots: Option<std::rc::Rc<super::callable_slots::UserCallableSlots>>,
+    /// How the program handles its exceptions, for `crate::throwable_prelude`.
+    pub(crate) throwables: super::throwables::ThrowableUses,
     /// Walk state: the import aliases in scope, scoped like the name resolver's imports.
     callable_imports: super::callable_slots::CallableImports,
     /// Walk state: the callable being scanned declares a `callable` return type.
@@ -794,6 +796,9 @@ fn scan_stmt(stmt: &Stmt, usage: &mut Usage) {
         }
         _ => {}
     }
+    if let StmtKind::Throw(expr) = &stmt.kind {
+        usage.throwables.throw(expr);
+    }
     if let StmtKind::Return(Some(expr)) = &stmt.kind {
         if usage.returns_callable {
             super::callable_slots::record_literal(expr, &mut usage.callable_slot_literals);
@@ -954,6 +959,7 @@ fn scan_stmt(stmt: &Stmt, usage: &mut Usage) {
         } => {
             scan_program(try_body, usage);
             for catch in catches {
+                usage.throwables.catch(catch.variable.as_deref());
                 // `catch (ImagickException $e)` names the class as surely as `new` does.
                 for exception in &catch.exception_types {
                     record_class(usage, &exception.as_canonical());
@@ -987,6 +993,7 @@ fn scan_stmt(stmt: &Stmt, usage: &mut Usage) {
             }
             // A supertype is a reference: keeping a class means keeping what it inherits from.
             if let Some(parent) = extends {
+                usage.throwables.extend(name, &parent.as_canonical());
                 record_class(usage, &parent.as_canonical());
                 if usage.environment_mode {
                     super::environment_callables::class_edge(
@@ -1154,6 +1161,9 @@ fn scan_stmt(stmt: &Stmt, usage: &mut Usage) {
 
 /// Scans every child and callable position of one expression.
 fn scan_expr(expr: &Expr, usage: &mut Usage) {
+    if let ExprKind::Throw(thrown) = &expr.kind {
+        usage.throwables.throw(thrown);
+    }
     if usage.environment_mode {
         match &expr.kind {
             ExprKind::FunctionCall { name, args } => usage.callable_parameter_inputs.call(name.as_str(), false, args),
@@ -1509,6 +1519,7 @@ fn scan_expr(expr: &Expr, usage: &mut Usage) {
         }
         ExprKind::NewObject { class_name, args } => {
             record_class(usage, &class_name.as_canonical());
+            usage.throwables.construct(&class_name.as_canonical());
             scan_constructor_callbacks(usage, &crate::parser::ast::StaticReceiver::Named(class_name.clone()), args);
             for arg in args {
                 scan_expr(arg, usage);
@@ -1561,6 +1572,7 @@ fn scan_expr(expr: &Expr, usage: &mut Usage) {
             // The receiver's class is unknown before name resolution, so the METHOD NAME is the
             // only handle. The pruner roots every class that declares it.
             record_method(usage, method);
+            usage.throwables.receiver(object);
             scan_expr(object, usage);
             for arg in args {
                 scan_expr(arg, usage);
@@ -1595,6 +1607,7 @@ fn scan_expr(expr: &Expr, usage: &mut Usage) {
             }
         }
         ExprKind::Variable(name) => {
+            usage.throwables.read(name);
             // A name repeats far more often than it first appears, and `collect` runs
             // five times per compile, so check membership before paying for the clone.
             if !usage.variables.contains(name.as_str()) {

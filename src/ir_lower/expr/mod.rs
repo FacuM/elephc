@@ -268,7 +268,7 @@ use reflection_filters::*;
 use reflection_constructors::*;
 use reflection_static_properties::*;
 use reflection_slots::allocate_without_constructor;
-pub(super) use reflection_slots::{lower_allocation_without_constructor, lower_array_reference_id, lower_reflection_reader, lower_reflection_slot};
+pub(super) use reflection_slots::{lower_allocation_without_constructor, lower_array_reference_id, lower_reflection_reader, lower_reflection_slot, lower_throwable_place};
 use class_introspection::*;
 use core_introspection::*;
 use reflection_new_instance::*;

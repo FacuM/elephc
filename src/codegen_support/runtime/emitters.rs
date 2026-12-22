@@ -312,6 +312,7 @@ pub(crate) fn emit_runtime(emitter: &mut Emitter, features: RuntimeFeatures) {
     exceptions::emit_rethrow_current(emitter);
     exceptions::emit_throwable_previous(emitter);
     exceptions::emit_throwable_initialize(emitter);
+    exceptions::emit_throwable_trace(emitter);
     exceptions::emit_exception_chain(emitter);
     exceptions::emit_cleanup_invoke(emitter);
     exceptions::emit_cleanup_preserve_exception(emitter);

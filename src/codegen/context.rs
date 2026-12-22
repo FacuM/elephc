@@ -557,6 +557,15 @@ impl<'a> FunctionContext<'a> {
             .map(|local| local.id)
     }
 
+    /// Returns the last slot declared for a name after `after`.
+    pub(super) fn last_local_slot_by_name(&self, name: &str, after: LocalSlotId) -> Option<LocalSlotId> {
+        self.function
+            .locals
+            .iter()
+            .rfind(|local| local.name.as_deref() == Some(name) && local.id.as_raw() > after.as_raw())
+            .map(|local| local.id)
+    }
+
     /// Returns whether this slot receives an EIR store or a typed runtime writeback.
     pub(super) fn local_slot_has_store(&self, slot: LocalSlotId) -> bool {
         self.local_analysis.has_store(slot)

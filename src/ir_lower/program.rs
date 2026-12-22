@@ -137,6 +137,7 @@ fn lower_on_compiler_stack(
         .collect();
     module.web = web;
     module.reflection_prelude = crate::reflection_prelude::active();
+    module.throwable_traces = crate::throwable_prelude::active();
     let constants = crate::codegen::collect_constants(program, target);
     let builtin_constants = crate::codegen::collect_constants(&Vec::new(), target);
     module.user_defined_constants = constants

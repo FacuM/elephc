@@ -15,6 +15,23 @@ use crate::codegen_support::abi;
 use crate::codegen_support::RuntimeFeatures;
 
 
+/// Releases the stack trace of a dying exception; other objects have none.
+///
+/// The object pointer sits in the first slot of the cleanup frame. Every register is clobbered.
+fn emit_trace_drop(emitter: &mut Emitter) {
+    let live = abi::secondary_scratch_reg(emitter);
+    let done = "__rt_object_free_deep_no_trace";
+    abi::emit_load_symbol_to_reg(emitter, live, "_throwable_trace_live", 0);
+    abi::emit_branch_if_zero_wide(emitter, live, done);
+    let object = abi::int_arg_reg_name(emitter.target, 0);
+    match emitter.target.arch {
+        Arch::AArch64 => emitter.instruction(&format!("ldr {object}, [sp]")),   // reload the object being released
+        Arch::X86_64 => emitter.instruction(&format!("mov {object}, QWORD PTR [rbp - 8]")), // reload the object being released
+    }
+    super::deep_cleanup::invoke(emitter, "__rt_throwable_trace_drop", object);
+    emitter.label(done);
+}
+
 /// Emits the `__rt_object_free_deep` runtime helper for ARM64.
 /// Frees an object instance and recursively releases all heap-backed property payloads
 /// (strings, arrays, objects, Mixed cells) via class-level gc descriptors, then returns
@@ -106,6 +123,7 @@ pub fn emit_object_free_deep(emitter: &mut Emitter, features: RuntimeFeatures) {
     emitter.label("__rt_object_free_deep_release");
     emitter.instruction("orr w9, w9, #0x80000000");                             // suppress recursive release while dismantling the final object graph
     emitter.instruction("str w9, [x0, #-12]");                                  // keep an in-progress allocation distinct from a free-list block
+    emit_trace_drop(emitter);
     emitter.instruction("ldr x0, [sp]");                                        // pass the final object identity after resurrection was ruled out
     super::deep_cleanup::invoke(emitter, "__rt_weak_map_notify", "x0");
     emitter.instruction("ldr x0, [sp]");                                        // restore the key after observer callbacks
@@ -420,6 +438,7 @@ fn emit_object_free_deep_linux_x86_64(emitter: &mut Emitter, features: RuntimeFe
     emitter.instruction("jmp __rt_object_free_deep_resurrected_x");             // preserve resurrected identity while propagating pending exceptions
     emitter.label("__rt_object_free_deep_release");
     emitter.instruction("or DWORD PTR [rax - 12], 0x80000000");                 // suppress recursive final release and preserve heap liveness during cleanup
+    emit_trace_drop(emitter);
     emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                        // pass the final object identity after resurrection was ruled out
     super::deep_cleanup::invoke(emitter, "__rt_weak_map_notify", "rdi");
     emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                        // restore the key after observer callbacks

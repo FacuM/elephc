@@ -125,9 +125,9 @@ fn test_builtin_exception_message_api() {
 #[test]
 fn test_builtin_exception_get_message_does_not_consume_payload() {
     let out = compile_and_run(
-        "<?php $e = new Exception(\"boom\"); echo $e->getMessage(); echo \":\"; echo $e->getMessage(); echo \":\"; echo $e->__toString();",
+        "<?php $e = new Exception(\"boom\"); echo $e->getMessage(); echo \":\"; echo $e->getMessage(); echo \":\"; echo strtok($e->__toString(), \" \"), $e->getMessage();",
     );
-    assert_eq!(out, "boom:boom:boom");
+    assert_eq!(out, "boom:boom:Exception:boom");
 }
 
 /// Checks that Exception messages built from temporary string results survive the throw.
@@ -203,14 +203,13 @@ try {
 /// every run. `getLine()` is `1` because the whole probe is one line — and it is the line of the
 /// `new`, which is what PHP records; the two coincide here only because they are the same line.
 ///
-/// `getTrace()`/`getTraceAsString()` stay empty: elephc keeps no call stack to render, where
-/// reference PHP would report `#0 {main}`.
+/// The exception is created outside any function, so its trace has no frame.
 #[test]
 fn test_builtin_throwable_catch_exposes_standard_api() {
     let out = compile_and_run(
-        "<?php try { throw new Exception(\"caught\", 42); } catch (Throwable $e) { echo $e->getMessage(); echo \":\"; echo $e->getCode(); echo \":\"; echo $e->getFile() === __FILE__ ? \"file\" : \"BAD(\" . $e->getFile() . \")\"; echo \":\"; echo $e->getLine(); echo \":\"; echo count($e->getTrace()); echo \":\"; echo $e->getTraceAsString(); echo \":\"; echo $e->getPrevious() === null ? \"none\" : \"some\"; echo \":\"; echo $e->__toString(); }",
+        "<?php try { throw new Exception(\"caught\", 42); } catch (Throwable $e) { echo $e->getMessage(); echo \":\"; echo $e->getCode(); echo \":\"; echo $e->getFile() === __FILE__ ? \"file\" : \"BAD(\" . $e->getFile() . \")\"; echo \":\"; echo $e->getLine(); echo \":\"; echo count($e->getTrace()); echo \":\"; echo $e->getTraceAsString(); echo \":\"; echo $e->getPrevious() === null ? \"none\" : \"some\"; echo \":\"; echo str_replace(__FILE__, \"FILE\", $e->__toString()); }",
     );
-    assert_eq!(out, "caught:42:file:1:0::none:caught");
+    assert_eq!(out, "caught:42:file:1:0:#0 {main}:none:Exception: caught in FILE:1\nStack trace:\n#0 {main}");
 }
 
 /// Tests a user-defined interface (AppThrowable) that extends Throwable and an

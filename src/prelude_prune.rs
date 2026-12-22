@@ -21,6 +21,7 @@
 
 pub(crate) mod usage;
 mod callable_names;
+mod throwables;
 mod callable_slots;
 mod environment_callables;
 mod environment_parameters;

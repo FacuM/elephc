@@ -285,6 +285,21 @@ pub(super) fn lower_closure_part(ctx: &mut FunctionContext<'_>, inst: &Instructi
     Ok(())
 }
 
+/// Lowers the move of an exception to another line and trace.
+pub(super) fn lower_place_throwable(ctx: &mut FunctionContext<'_>, inst: &Instruction) -> Result<()> {
+    let target = ctx.emitter.target;
+    let result = abi::int_result_reg(ctx.emitter);
+    for index in 0..3 {
+        ctx.load_value_to_result(super::expect_operand(inst, index)?)?;
+        abi::emit_push_reg(ctx.emitter, result);
+    }
+    for index in (0..3).rev() {
+        abi::emit_pop_reg(ctx.emitter, abi::int_arg_reg_name(target, index));
+    }
+    abi::emit_call_label(ctx.emitter, "__rt_throwable_trace_place");
+    Ok(())
+}
+
 /// Lowers the read of one fact of a boxed coroutine into an owned Mixed cell.
 pub(super) fn lower_coroutine_part(ctx: &mut FunctionContext<'_>, inst: &Instruction) -> Result<()> {
     let coroutine = super::expect_operand(inst, 0)?;

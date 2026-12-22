@@ -213,6 +213,7 @@ pub mod synthetic_class;
 pub mod termination;
 #[doc(hidden)]
 pub mod testing_prelude;
+mod throwable_prelude;
 /// Type system and checking.
 #[doc(hidden)]
 pub mod types;

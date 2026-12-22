@@ -134,7 +134,8 @@ fn desugar_on_compiler_stack(program: Program) -> Result<Program, CompileError> 
     let mut program = program;
     // The gate walks the program in place: its detector mode performs no rewrite, so there is
     // no reason to hand it a full copy of the AST.
-    let capture_all_frames = walk::program_uses_backtrace(&mut program);
+    let capture_all_frames = walk::program_uses_backtrace(&mut program)
+        || crate::throwable_prelude::reads_traces();
     let rewrite_introspection = !program_declares_introspection_name(&program);
     if !rewrite_introspection && !capture_all_frames {
         return Ok(program);

@@ -1379,6 +1379,10 @@ At program start, the OS passes `argc` (argument count) in `x0` and `argv` (poin
 | `__rt_shutdown_register` | Append a `register_shutdown_function()` entry (retained callable descriptor, boxed argument container, registration scope) to the FIFO queue | descriptor, arguments, scope | — |
 | `__rt_shutdown_hook` / `__rt_shutdown_run` | Run the queue once from every exit path (end of script, `exit()`, fatal exits, uncaught exceptions), before destructors and the output flush; the hook does nothing until something is registered | `x0` = force flag | — |
 | `__rt_shutdown_release` | Drop the queue between `--web` requests | — | — |
+| `__rt_throwable_trace_capture` / `__rt_throwable_trace_ensure` | Keep the call stack of an exception under its object handle: at `new`, and at the throw for an exception the runtime created. `ensure` does nothing when the exception has a trace or `_throwable_trace_renderer` is zero, as in a program that never looks at one (`crate::throwable_prelude`) | `x0` = exception | `x0` = exception (capture) |
+| `__rt_throwable_trace_get` / `__rt_throwable_trace_drop` | Return an owner of the frames, or release them when the exception is freed | `x0` = exception | `x0` = array (get) |
+| `__rt_throwable_trace_place` | Give an exception another line and trace, for an error Reflection raises in place of the engine | exception, line, trace | — |
+| `__rt_coroutine_outer_frames` | Continue a stack walk from the end of a generator's or fiber's stack in the code that resumed it | `x0` = address of the coroutine word | `x0` = activation, or 0 |
 
 ### Call-stack overflow guard
 

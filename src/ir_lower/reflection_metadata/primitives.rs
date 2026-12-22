@@ -30,6 +30,9 @@ pub(in crate::ir_lower) fn lower_primitive(
     if operation == "alloc" {
         return Some(crate::ir_lower::expr::lower_allocation_without_constructor(ctx, args.first()?, expr));
     }
+    if operation == "place" {
+        return Some(crate::ir_lower::expr::lower_throwable_place(ctx, args, expr));
+    }
     if operation == "reference" {
         return Some(crate::ir_lower::expr::lower_array_reference_id(ctx, args, expr));
     }

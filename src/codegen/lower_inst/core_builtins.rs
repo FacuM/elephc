@@ -110,6 +110,7 @@ pub(super) fn lower_core_builtin(
             ctx.load_value_to_result(handle)?;
             crate::codegen::abi::emit_call_label(ctx.emitter, "__rt_object_handle_return")
         }
+        CoreBuiltinOp::PlaceThrowable => introspection::lower_place_throwable(ctx, inst)?,
         CoreBuiltinOp::ArrayReferenceId => introspection::lower_array_reference_id(ctx, inst)?,
         CoreBuiltinOp::CoroutineBacktrace => backtrace::lower_coroutine_backtrace(ctx, inst)?,
         CoreBuiltinOp::CoroutinePart => introspection::lower_coroutine_part(ctx, inst)?,

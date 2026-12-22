@@ -110,6 +110,27 @@ pub(in crate::ir_lower) fn lower_array_reference_id(
     )
 }
 
+/// Lowers `__elephc_refl_op_place`, which gives an exception the position of the code it stands for.
+pub(in crate::ir_lower) fn lower_throwable_place(
+    ctx: &mut LoweringContext<'_, '_>,
+    args: &[Expr],
+    expr: &Expr,
+) -> LoweredValue {
+    let throwable = lower_expr(ctx, &args[0]);
+    let line = lower_expr(ctx, &args[1]);
+    let line = coerce_to_int(ctx, line, &args[1]);
+    let trace = lower_expr(ctx, &args[2]);
+    let operation = crate::ir::CoreBuiltinOp::PlaceThrowable;
+    ctx.emit_value(
+        Op::CoreBuiltin,
+        vec![throwable.value, line.value, trace.value],
+        Some(Immediate::I64(operation.as_i64())),
+        PhpType::Void,
+        operation.effects(),
+        Some(expr.span),
+    )
+}
+
 /// Lowers an operation that reads a boxed runtime value with an integer selector or mask:
 /// `__elephc_refl_op_closure`, `__elephc_refl_op_coroutine` or `__elephc_refl_op_trace`.
 pub(in crate::ir_lower) fn lower_reflection_reader(
