@@ -1271,6 +1271,7 @@ fn emit_builtin_throwable_trace_body(
     fail_label: &str,
 ) {
     emitter.label(BUILTIN_THROWABLE_GET_TRACE_LABEL);
+    // -- reject arguments before allocating the result --
     match emitter.target.arch {
         Arch::AArch64 => {
             emit_aarch64_validate_builtin_throwable_method_arg_count(module, emitter, fail_label);
@@ -1279,6 +1280,7 @@ fn emit_builtin_throwable_trace_body(
             emit_x86_64_validate_builtin_throwable_method_arg_count(module, emitter, fail_label);
         }
     }
+    // -- move a fresh empty array into the boxed result --
     let trace_ty = super::lower_inst::emit_throwable_empty_trace_array(emitter);
     emit_box_current_owned_value_as_mixed(emitter, &trace_ty);
     abi::emit_jump(emitter, done_label);

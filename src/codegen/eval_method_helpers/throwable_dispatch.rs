@@ -70,9 +70,11 @@ pub(super) fn emit(
     for (index, group) in groups.iter().enumerate() {
         let names_label = format!("__elephc_eval_throwable_names_{}", index);
         let next_label = format!("__elephc_eval_throwable_next_{}", index);
+        // -- enter this group's name comparisons only for its classes --
         emit_class_id_branches(emitter, &group.class_ids, &names_label);
         abi::emit_jump(emitter, &next_label);
         emitter.label(&names_label);
+        // -- select the accessor body; an unmatched name falls through --
         for (method, body_label) in &group.accessors {
             emit_name_branch(emitter, data, method, body_label);
         }
@@ -82,6 +84,7 @@ pub(super) fn emit(
 
 /// Branches to `target_label` when the receiver's class id is one of `class_ids`.
 fn emit_class_id_branches(emitter: &mut Emitter, class_ids: &[u64], target_label: &str) {
+    // -- load the receiver class id once for every comparison --
     match emitter.target.arch {
         Arch::AArch64 => {
             emitter.instruction("ldr x9, [sp, #16]");                           // reload the unboxed object pointer before the Throwable class tests
@@ -92,6 +95,7 @@ fn emit_class_id_branches(emitter: &mut Emitter, class_ids: &[u64], target_label
             emitter.instruction("mov r11, QWORD PTR [r11]");                    // load the receiver class id for Throwable dispatch
         }
     }
+    // -- branch as soon as one class id matches --
     for class_id in class_ids {
         match emitter.target.arch {
             Arch::AArch64 => {
@@ -116,6 +120,7 @@ fn emit_name_branch(
     body_label: &str,
 ) {
     let (label, len) = data.add_string(method_key.as_bytes());
+    // -- compare the requested name with this accessor, ignoring case --
     match emitter.target.arch {
         Arch::AArch64 => {
             emitter.instruction("ldr x1, [sp, #0]");                            // reload requested method-name pointer
