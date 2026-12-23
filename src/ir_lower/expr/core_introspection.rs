@@ -70,7 +70,8 @@ pub(super) fn lower_globals_read(
     );
     for name in &names {
         let program_backed = if ctx.in_main {
-            ctx.local_uses_global_storage(name) && !crate::superglobals::is_superglobal(name)
+            (ctx.local_uses_global_storage(name) || ctx.is_global_cell_local(name))
+                && !crate::superglobals::is_superglobal(name)
         } else {
             ctx.local_kinds.get(name).copied() == Some(LocalKind::GlobalAlias)
                 && !crate::superglobals::is_superglobal(name)
