@@ -26,7 +26,7 @@
 //!   exception activation chain points `__rt_parse_ini_file_unwind` at, so an error handler that
 //!   throws from one of the warnings leaks nothing.
 
-use super::layout::TAG_BOOL;
+use elephc_memoir::buffers::owned_bytes;
 use super::ops;
 use crate::codegen_support::platform::{Arch, Platform};
 use crate::codegen_support::runtime::io::include_open::{
@@ -74,7 +74,7 @@ const OUT_BYTES: usize = 24;
 /// The cleanup record: the previous activation, the callback, its data (this frame's
 /// pointer), two unused words and the GC owner visitor.
 const GUARD: usize = 192;
-const GUARD_BYTES: usize = 48;
+const GUARD_BYTES: usize = elephc_memoir::activation_records::EXTENDED_BYTES;
 /// The `struct stat` of the open descriptor (macOS's 144 bytes is the largest layout).
 const STAT: usize = 352;
 const STAT_BYTES: usize = 160;
@@ -181,24 +181,12 @@ fn setup(a: &mut Asm<'_>) {
     a.store(t0, FD);
 
     a.note("-- a warning's error handler can throw: the record releases the buffers then --");
-    let frame = if a.e.target.arch == Arch::X86_64 { "rbp" } else { "x29" };
-    a.area(t0, GUARD);
-    a.symbol(t2, "_exc_call_frame_top");
-    a.load_word(t1, t2, 0);
-    a.store_word(t1, t0, 0);
-    a.symbol(t1, UNWIND);
-    a.store_word(t1, t0, 8);
-    a.store_word(frame, t0, 16);
-    a.li(t1, 0);
-    for offset in [24, 32, 40] {
-        a.store_word(t1, t0, offset);
-    }
-    a.store_word(t0, t2, 0);
+    owned_bytes::emit_reader_guard(a.e, GUARD, UNWIND);
 
     a.note("-- the name as a C string --");
     a.load(ret, NAME_LEN);
     a.addi(ret, 1);
-    a.call("__rt_heap_alloc");
+    owned_bytes::emit_allocate(a.e);
     a.store(ret, WORK);
     a.li(t1, 0);
     a.load(t3, NAME);
@@ -306,7 +294,7 @@ fn php_open(a: &mut Asm<'_>) {
 
     a.label("php_empty");
     a.li(ret, 8);
-    a.call("__rt_heap_alloc");
+    owned_bytes::emit_allocate(a.e);
     a.store(ret, BUF);
     a.jmp("parse");
 
@@ -395,7 +383,7 @@ fn read(a: &mut Asm<'_>) {
     a.bri(Cond::Eq, t0, 0, "chunked");
     a.store(t0, REMAIN);
     a.mov(ret, t0);
-    a.call("__rt_heap_alloc");
+    owned_bytes::emit_allocate(a.e);
     a.store(ret, BUF);
     a.label("sized_read");
     a.load(t0, REMAIN);
@@ -408,7 +396,7 @@ fn read(a: &mut Asm<'_>) {
     a.label("chunked");
     a.li(ret, CHUNK);
     a.store(ret, REMAIN);
-    a.call("__rt_heap_alloc");
+    owned_bytes::emit_allocate(a.e);
     a.store(ret, BUF);
     a.label("chunk_read");
     a.load(t0, REMAIN);
@@ -425,7 +413,7 @@ fn read(a: &mut Asm<'_>) {
     a.label("read_done");
     let descriptor = a.arg(0);
     a.load(descriptor, FD);
-    libc(a, "close");
+    elephc_memoir::buffers::native_fd_owner::emit_close_transferred_fd(a.e);
     a.li(t0, -1);
     a.store(t0, FD);
 }
@@ -504,21 +492,7 @@ fn read_notice(a: &mut Asm<'_>) {
 /// Doubles the read buffer: a block of twice `SIZE` bytes takes the bytes read, and `REMAIN`
 /// becomes `SIZE`.
 fn grow_buffer(a: &mut Asm<'_>) {
-    let [t0, t1, t2, t3, t4, _] = a.t;
-    let ret = a.ret;
-    a.load(ret, SIZE);
-    a.add(ret, ret);
-    a.call("__rt_heap_alloc");
-    a.li(t1, 0);
-    a.load(t2, BUF);
-    a.load(t3, SIZE);
-    a.append_bytes(ret, t1, t2, t3, [t4, t0]);
-    a.load(t0, BUF);
-    a.store(ret, BUF);
-    a.load(t1, SIZE);
-    a.store(t1, REMAIN);
-    a.mov(ret, t0);
-    a.call("__rt_heap_free");
+    owned_bytes::emit_double_full_buffer(a, BUF, SIZE, REMAIN);
 }
 
 /// Releases the name copy, unlinks the record and hands the bytes over to the core.
@@ -543,12 +517,10 @@ fn parse(a: &mut Asm<'_>) {
 
 /// Unlinks the cleanup record, then frees the name copy.
 fn unlink_and_release(a: &mut Asm<'_>) {
-    let record = a.arg(0);
-    a.area(record, GUARD);
-    a.call("__rt_exception_unguard_owned");
+    owned_bytes::emit_detach_reader(a.e, GUARD);
     let ret = a.ret;
     a.load(ret, WORK);
-    a.call("__rt_heap_free_safe");
+    owned_bytes::emit_release_safe_result(a.e);
 }
 
 /// The failure path: everything the reader holds is released, and the answer is false.
@@ -558,18 +530,14 @@ fn fail(a: &mut Asm<'_>) {
     a.label("false");
     unlink_and_release(a);
     a.load(ret, BUF);
-    a.call("__rt_heap_free_safe");
+    owned_bytes::emit_release_safe_result(a.e);
     a.load(t0, FD);
     a.bri(Cond::Lt, t0, 0, "closed");
     let descriptor = a.arg(0);
     a.mov(descriptor, t0);
-    libc(a, "close");
+    elephc_memoir::buffers::native_fd_owner::emit_close_transferred_fd(a.e);
     a.label("closed");
-    let [tag, low, high] = a.boxed;
-    a.li(low, 0);
-    a.li(high, 0);
-    a.li(tag, TAG_BOOL);
-    a.call("__rt_mixed_from_value");
+    elephc_memoir::values::mixed_boxing::emit_false(a.e, elephc_memoir::values::mixed_boxing::TagWidth::Word64);
     a.label("done");
     abi::emit_frame_restore(a.e, FRAME);
     abi::emit_return(a.e);
@@ -584,22 +552,11 @@ fn emit_unwind(emitter: &mut Emitter) {
     abi::emit_frame_prologue(emitter, UNWIND_FRAME);
     let mut a = Asm::new(emitter, UNWIND);
     let [t0, ..] = a.t;
-    let ret = a.ret;
-    let frame = a.arg(0);
-    a.store(frame, 8);
-    for slot in [WORK, BUF] {
-        a.load(t0, 8);
-        a.subi(t0, slot as u32);
-        a.load_word(ret, t0, 0);
-        a.call("__rt_heap_free_safe");
-    }
-    a.load(t0, 8);
-    a.subi(t0, FD as u32);
-    a.load_word(t0, t0, 0);
+    owned_bytes::emit_reader_unwind(&mut a, [WORK, BUF], FD);
     a.bri(Cond::Lt, t0, 0, "closed");
     let descriptor = a.arg(0);
     a.mov(descriptor, t0);
-    libc(&mut a, "close");
+    elephc_memoir::buffers::native_fd_owner::emit_close_transferred_fd(a.e);
     a.label("closed");
     abi::emit_frame_restore(a.e, UNWIND_FRAME);
     abi::emit_return(a.e);
