@@ -16,7 +16,7 @@ use crate::ir::{BlockId, Function, Immediate, InstId, IrType, LocalKind, LocalSl
     MixedNumericOp, Op, RuntimeCallTarget, RuntimeFnId, ValueDef, ValueId};
 use crate::parser::ast::Stmt;
 use crate::types::PhpType;
-use super::context::LoweringContext;
+use super::context::{LoweringContext, LoweringSnapshot};
 
 mod cycles;
 
@@ -112,12 +112,12 @@ fn numeric_writer(function: &Function, writers: &HashMap<LocalSlotId, Vec<ValueI
     false
 }
 
-/// Replays numeric loop reads and admitted closure calls against their final Mixed storage.
+/// Lowers a body until every `static` is read with a type its later stores respect.
 ///
-/// The proof is sealed from the discovery pass, whose entry seeds are still the
-/// proven `I64`/`F64` types. Replaying must not re-seed those locals from the Mixed
-/// label it is about to force. Parameter and reference cases keep descriptor calls;
-/// by-value parameters can separately acquire Mixed frame storage through their prologue.
+/// The next call enters with whatever the last one stored, so a static that some store gives
+/// another representation is boxed from its declaration and the whole body is lowered again,
+/// numeric replays included: those can change the type a static receives. The boxed set only
+/// grows and is bounded by the statics of the body.
 pub(crate) fn lower_body(
     ctx: &mut LoweringContext<'_, '_>,
     body: &[Stmt],
@@ -125,6 +125,25 @@ pub(crate) fn lower_body(
     ctx.conditional_local_declarations =
         super::integer_local_contracts::conditional_declarations(body);
     let checkpoint = ctx.snapshot();
+    lower_body_storage(ctx, body, &checkpoint);
+    while box_retyped_static_locals(ctx) {
+        ctx.restore(checkpoint.clone());
+        ctx.int_seed_bindings.clear();
+        lower_body_storage(ctx, body, &checkpoint);
+    }
+}
+
+/// Replays numeric loop reads and admitted closure calls against their final Mixed storage.
+///
+/// The proof is sealed from the discovery pass, whose entry seeds are still the
+/// proven `I64`/`F64` types. Replaying must not re-seed those locals from the Mixed
+/// label it is about to force. Parameter and reference cases keep descriptor calls;
+/// by-value parameters can separately acquire Mixed frame storage through their prologue.
+fn lower_body_storage(
+    ctx: &mut LoweringContext<'_, '_>,
+    body: &[Stmt],
+    checkpoint: &LoweringSnapshot,
+) {
     lower_stmts(ctx, body);
     // A later use can require a boxed payload in the persistent cell of a `static` after
     // earlier stores already chose its narrow one. Lower again with every such cell boxed from
@@ -280,6 +299,40 @@ fn box_retyped_static_cells(ctx: &mut LoweringContext<'_, '_>) {
         }
     }
     ctx.boxed_static_cells.extend(retyped);
+}
+
+/// Records the plain statics whose storage no longer matches their initializer's type, and
+/// returns whether there was a new one.
+///
+/// Both the stored values and the slot's final type are compared with the declaration: a
+/// store shows a type the slot may since have left, and an in-place container conversion
+/// retypes the slot without a store.
+fn box_retyped_static_locals(ctx: &mut LoweringContext<'_, '_>) -> bool {
+    let function = ctx.builder.function();
+    if !function.locals.iter().any(|local| local.kind == LocalKind::StaticLocal) {
+        return false;
+    }
+    let written = |op: Op| function.instructions.iter().filter_map(move |inst| {
+        let (true, Some(Immediate::LocalSlot(slot)), Some(&value)) =
+            (inst.op == op, &inst.immediate, inst.operands.first()) else { return None; };
+        Some((*slot, function.value(value)?.php_type.codegen_repr()))
+    });
+    let mut declared = HashMap::new();
+    let mut observed: Vec<_> = written(Op::StoreStaticLocal).collect();
+    for (slot, initial) in written(Op::InitStaticLocal) {
+        let local = &function.locals[slot.as_raw() as usize];
+        if local.kind == LocalKind::StaticLocal && !matches!(initial, PhpType::Void | PhpType::Mixed) {
+            observed.push((slot, local.php_type.codegen_repr()));
+            declared.insert(slot, initial);
+        }
+    }
+    let retyped: Vec<_> = observed.into_iter().filter_map(|(slot, stored)| {
+        if stored == *declared.get(&slot)? { return None; }
+        function.locals[slot.as_raw() as usize].name.clone()
+    }).collect();
+    let known = ctx.boxed_static_locals.len();
+    ctx.boxed_static_locals.extend(retyped);
+    ctx.boxed_static_locals.len() > known
 }
 
 /// Replays one body with a binding-scoped storage contract and the original call-site proofs.

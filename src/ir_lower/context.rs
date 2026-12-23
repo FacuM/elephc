@@ -670,6 +670,9 @@ pub(crate) struct LoweringContext<'m, 'f> {
     /// Statics whose persistent cell must hold a boxed payload from its declaration. Discovery
     /// facts for `numeric_storage::lower_body`, so a snapshot restore deliberately keeps them.
     pub(crate) boxed_static_cells: HashSet<String>,
+    /// Plain statics whose storage must be boxed from its declaration, because a later store
+    /// changes its representation. Kept across a restore like `boxed_static_cells`.
+    pub(crate) boxed_static_locals: HashSet<String>,
     /// Statics whose cell a typed scalar by-reference parameter addresses, with the first such
     /// argument. That callee reads the raw payload, so the cell cannot be boxed. Kept across a
     /// restore like `boxed_static_cells`.
@@ -931,6 +934,7 @@ impl<'m, 'f> LoweringContext<'m, 'f> {
             ref_bound_locals: HashSet::new(),
             statics_used_by_reference: HashSet::new(),
             boxed_static_cells: HashSet::new(),
+            boxed_static_locals: HashSet::new(),
             typed_static_cells: HashMap::new(),
             static_cell_locals: HashSet::new(),
             tagged_ref_locals: HashSet::new(),
@@ -3318,7 +3322,11 @@ impl<'m, 'f> LoweringContext<'m, 'f> {
         // (`static $n = 0; $n = $n + 1;` widens to Mixed through `ichecked_add` and
         // regressed `test_http_response_path_leaves_no_live_heap_blocks` that way).
         // The paired release of the PREVIOUS occupant is emitted below.
+        //
+        // A boxed static is excluded: the backend boxes the string, and the box holds its own
+        // copy, so a retain here would have no owner.
         let static_local_store_needs_string_retain = previous_kind == LocalKind::StaticLocal
+            && self.builder.local_php_type(slot).codegen_repr() == PhpType::Str
             && matches!(
                 self.builder.value_php_type(value.value).codegen_repr(),
                 PhpType::Str

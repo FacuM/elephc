@@ -167,10 +167,15 @@ pub(super) fn lower_static_var(ctx: &mut LoweringContext<'_, '_>, name: &str, in
         &initialized_type,
         PhpType::Array(element) if matches!(**element, PhpType::Never)
     );
-    let value = if empty_array { ctx.box_value_as_mixed(value, PhpType::Mixed, Some(span)) } else { value };
     let binds_cell = ctx.static_needs_ref_cell(name);
     let boxed_cell = binds_cell && ctx.boxed_static_cells.contains(name);
-    let storage_type = if initialized_type == PhpType::Void || empty_array || boxed_cell {
+    // A later store of another type is what the next call reads, so the initializer's type
+    // cannot describe this static either (`numeric_storage::lower_body`).
+    let boxed_local = !binds_cell && ctx.boxed_static_locals.contains(name);
+    let value = if empty_array || boxed_local { ctx.box_value_as_mixed(value, PhpType::Mixed, Some(span)) } else { value };
+    let storage_type = if initialized_type == PhpType::Void || empty_array || boxed_cell
+        || boxed_local
+    {
         PhpType::Mixed
     } else {
         initialized_type

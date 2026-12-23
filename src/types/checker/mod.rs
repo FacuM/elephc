@@ -55,6 +55,7 @@ mod promotable_arrays;
 mod array_layout_changes;
 pub(crate) mod null_probe;
 mod schema;
+mod static_storage;
 mod stmt_check;
 mod type_compat;
 /// yield_validation
@@ -880,6 +881,9 @@ pub(crate) struct Checker {
     /// that walk made them promotable. It only grows, so re-walking a body until it stops growing
     /// terminates, and the last walk gives the view exactly to the locals it promotes.
     pub promotable_view_denied: HashSet<(String, String)>,
+    /// `(scope, static)` pairs with the type a call can find in the static on entry. It outlives
+    /// the walk that learned it, like `promotable_view_denied`; see `static_storage`.
+    pub static_entries: HashMap<(String, String), static_storage::StaticEntry>,
     /// AST address of the expression that forms the ENTIRE expression-statement currently being
     /// checked, or `None` outside one.
     ///

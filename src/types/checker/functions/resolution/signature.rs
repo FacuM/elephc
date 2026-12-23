@@ -30,8 +30,9 @@ impl Checker {
     /// or return types are incompatible with any declared annotation.
     ///
     /// The body is walked again while a walk denies a local the promotable `?int` read view
-    /// (`Checker::end_promotable_walk`), so the result is the one of the walk whose views match
-    /// its promotions. Denials only grow, which bounds the repetition.
+    /// (`Checker::end_promotable_walk`) or widens a `static` (`Checker::observe_static_value`),
+    /// so the result is the one of the walk whose views match its promotions. Both facts only
+    /// grow and are bounded, which bounds the repetition.
     pub(crate) fn resolve_function_signature(
         &mut self,
         name: &str,
@@ -39,9 +40,9 @@ impl Checker {
         param_types: Vec<(String, PhpType)>,
     ) -> Result<PhpType, CompileError> {
         loop {
-            let denials = self.promotable_view_denials_within(name);
+            let facts = self.rewalk_facts_within(name);
             let result = self.resolve_function_signature_walk(name, decl, param_types.clone());
-            if self.promotable_view_denials_within(name) == denials {
+            if self.rewalk_facts_within(name) == facts {
                 return result;
             }
         }

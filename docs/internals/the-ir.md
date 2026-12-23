@@ -794,6 +794,12 @@ stores or needs another payload type, lowering starts the body again with the ce
 by-reference parameter, which needs the raw payload, is refused. Bodies that call `eval()` keep
 the raw `StaticLocal` storage.
 
+A plain `StaticLocal` follows the same rule. A call enters with the value the previous one
+stored, so when some store, or the slot's final type, differs from the initializer's type,
+`numeric_storage::lower_body` lowers the body again with the static boxed as `Mixed` from its
+declaration. The check also runs after the numeric replays, which can change what a static
+receives. A static that every store leaves in its initializer's type keeps its raw storage.
+
 A `PromoteLocalRefCell` for a typed property carries the
 `Immediate::PropertyRefCell { slot, owner, suffix_and_type }` shape instead of a
 plain `LocalSlotPair`. The packed word holds the static diagnostic-suffix data id

@@ -325,7 +325,7 @@ fn static_local_value_type_matches(value_ty: &PhpType, slot_ty: &PhpType) -> boo
         return true;
     }
     // PHP coercive mode: Mixed (from checked arithmetic) can be narrowed to Int,
-    // and scalars, objects and arrays can be boxed into a Mixed slot.
+    // and scalars, strings, objects and arrays can be boxed into a Mixed slot.
     if matches!(slot_ty, PhpType::Int) && matches!(value_ty, PhpType::Mixed) {
         return true;
     }
@@ -336,6 +336,7 @@ fn static_local_value_type_matches(value_ty: &PhpType, slot_ty: &PhpType) -> boo
                 | PhpType::Bool
                 | PhpType::Void
                 | PhpType::Float
+                | PhpType::Str
                 | PhpType::Pointer(_)
                 | PhpType::Object(_)
                 | PhpType::Array(_)

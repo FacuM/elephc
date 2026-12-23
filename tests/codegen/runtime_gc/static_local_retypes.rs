@@ -1,0 +1,187 @@
+//! Purpose:
+//! Heap-debug regressions for function statics whose value changes type between calls.
+//!
+//! Called from:
+//! - `tests/codegen/runtime_gc.rs` in the codegen integration test suite.
+//!
+//! Key details:
+//! - A call enters with whatever the previous one stored, so the initializer's type describes
+//!   the static only until the first store of another type. Reads used to keep that type:
+//!   floats were truncated, an overflowed counter wrapped and a `null` did not compile.
+//! - The checker and EIR lowering each decide this, so fixtures read the static both before
+//!   the store (the checker's return type) and after it (the storage).
+//! - Expected output was cross-checked against PHP 8.3.
+
+use crate::support::compile_and_run_with_heap_debug;
+
+/// Runs one fixture and asserts its stdout, a clean exit and a clean heap summary.
+fn assert_static_output(source: &str, expected: &str) {
+    let out = compile_and_run_with_heap_debug(source);
+    assert!(out.success, "program failed: {}", out.stderr);
+    assert_eq!(out.stdout, expected, "stderr: {}", out.stderr);
+    assert!(
+        out.stderr.contains("HEAP DEBUG: leak summary: clean"),
+        "a retyped static leaked: {}",
+        out.stderr
+    );
+}
+
+/// An `int` static that receives a float keeps its fraction, with and without a closure call
+/// that uses the static, in functions, methods, closures and generators.
+#[test]
+fn test_static_int_keeps_a_stored_float() {
+    assert_static_output(
+        r#"<?php
+function opaque() { static $x = 0; $x += 1.5; $h = [function ($q) { return $q; }]; $h[0]($x); return $x; }
+function plain() { static $x = 0; $x += 1.5; return $x; }
+function before() { static $x = 0; $r = $x; $x = 1.5; return $r; }
+function looped() { static $x = 0; for ($i = 0; $i < 3; $i++) { $x += 0.5; } return $x; }
+function promoted(int $k) {
+    static $t = 0;
+    $sum = 0;
+    for ($i = 0; $i < $k; $i++) { $sum += PHP_INT_MAX; }
+    $r = $t;
+    $t = $sum;
+    return $r;
+}
+class K { public function half() { static $x = 1; $r = $x; $x /= 2; return $r; } }
+function gen() { static $x = 0; yield $x; $x += 1.5; yield $x; }
+echo opaque(), ",", opaque(), "|", plain(), ",", plain(), ",", plain(), "\n";
+var_dump(before(), before(), looped(), looped());
+var_dump(promoted(3), promoted(1), promoted(0));
+$k = new K();
+var_dump($k->half(), $k->half(), $k->half());
+$f = function () { static $x = 0; $r = $x; $x += 0.25; return $r; };
+var_dump($f(), $f());
+foreach (gen() as $v) { echo $v, ";"; }
+foreach (gen() as $v) { echo $v, ";"; }
+"#,
+        "1.5,3|1.5,3,4.5\n\
+         int(0)\nfloat(1.5)\nfloat(1.5)\nfloat(3)\n\
+         int(0)\nfloat(2.7670116110564327E+19)\nint(9223372036854775807)\n\
+         int(1)\nfloat(0.5)\nfloat(0.25)\n\
+         int(0)\nfloat(0.25)\n\
+         0;1.5;1.5;3;",
+    );
+}
+
+/// An integer counter that overflows stays a float on the next call instead of wrapping.
+#[test]
+fn test_static_counter_overflow_stays_float() {
+    assert_static_output(
+        r#"<?php
+function up() { static $x = PHP_INT_MAX; $x++; return $x; }
+function up_opaque() { static $x = PHP_INT_MAX; $x++; $h = [function ($q) { return $q; }]; $h[0]($x); return $x; }
+function down() { static $x = PHP_INT_MIN; $x--; return $x; }
+function post() { static $x = PHP_INT_MAX; $r = $x++; return $r; }
+function id(): int { static $n = 0; return ++$n; }
+var_dump(up(), up(), up_opaque(), up_opaque(), down(), down(), post(), post(), id(), id());
+"#,
+        "float(9.223372036854776E+18)\nfloat(9.223372036854776E+18)\n\
+         float(9.223372036854776E+18)\nfloat(9.223372036854776E+18)\n\
+         float(-9.223372036854776E+18)\nfloat(-9.223372036854776E+18)\n\
+         int(9223372036854775807)\nfloat(9.223372036854776E+18)\nint(1)\nint(2)\n",
+    );
+}
+
+/// A static assigned `null` compiles whatever its initializer, and the next call reads `null`.
+#[test]
+fn test_static_reads_a_stored_null() {
+    assert_static_output(
+        r#"<?php
+class Node { public string $n = "node"; public function __destruct() { echo "gone\n"; } }
+function plain() { static $x = 0; $r = $x; $x = null; return $r; }
+function opaque() { static $x = 0; var_dump($x); $x = null; $h = [function ($q) { return $q; }]; var_dump($h[0]($x)); }
+function compared() { static $x = 5; if ($x === null) { return "null"; } $x = null; return "set"; }
+function counted(int $m) { static $x = 0; $x++; if ($m > 1) { $x = null; } return $x; }
+function text() { static $x = "a"; $r = $x . "b"; $x = null; return $r; }
+function items() { static $x = [1, 2]; $r = $x; $x = null; return $r; }
+function object() { static $x = new Node(); if ($x === null) { return "none"; } $r = $x->n; $x = null; return $r; }
+var_dump(plain(), plain());
+opaque();
+opaque();
+var_dump(compared(), compared(), counted(1), counted(2), counted(1), text(), text());
+echo json_encode([items(), items()]), "\n";
+var_dump(object(), object());
+"#,
+        "int(0)\nNULL\nint(0)\nNULL\nNULL\nNULL\n\
+         string(3) \"set\"\nstring(4) \"null\"\nint(1)\nNULL\nint(1)\n\
+         string(2) \"ab\"\nstring(1) \"b\"\n[[1,2],null]\ngone\n\
+         string(4) \"node\"\nstring(4) \"none\"\n",
+    );
+}
+
+/// A `null` static accepts strings and other later values, and a string static that was reset
+/// to `null` releases each string it replaces.
+#[test]
+fn test_null_static_holds_strings_and_other_values() {
+    assert_static_output(
+        r#"<?php
+function cached(string $s) { static $x = null; if ($x === null) { $x = $s . "!"; } return $x; }
+function swap($v) { static $x = null; $r = $x; $x = $v; return $r; }
+function first() { static $x = null; $r = $x; $x = 5; return $r; }
+function grow(string $s) { static $x = "a"; $x .= $s; if (strlen($x) > 4) { $x = null; } return $x; }
+var_dump(cached("q"), cached("r"), first(), first());
+foreach ([1, "two", 3.5, [1, 2], null, true] as $v) { echo json_encode(swap($v)), ";"; }
+echo json_encode(swap(0)), "\n";
+for ($i = 0; $i < 6; $i++) { echo json_encode(grow("q" . $i)), ";"; }
+"#,
+        "string(2) \"q!\"\nstring(2) \"q!\"\nNULL\nint(5)\n\
+         null;1;\"two\";3.5;[1,2];null;true\n\
+         \"aq0\";null;\"q2\";\"q2q3\";null;\"q5\";",
+    );
+}
+
+/// Bool, float and array statics are read back with the type a later store gave them.
+#[test]
+fn test_static_bool_float_and_array_change_type() {
+    assert_static_output(
+        r#"<?php
+function flag() { static $x = true; $r = $x; $x = 3; return $r; }
+function real() { static $x = 1.5; $r = $x; $x = 3; return $r; }
+function cell() { static $x = [1, 2]; $r = $x[0]; $x[0] = "s"; return $r; }
+function pushed() { static $x = [1]; $x[] = "s"; return json_encode($x); }
+function keyed() { static $x = [1]; $r = json_encode($x); $x["k"] = 2.5; return $r; }
+function cleared() { static $x = [1, 2]; $r = count($x); $x = []; return $r; }
+var_dump(flag(), flag(), real(), real(), cell(), cell());
+echo pushed(), pushed(), keyed(), keyed(), cleared(), cleared(), "\n";
+"#,
+        "bool(true)\nint(3)\nfloat(1.5)\nint(3)\nint(1)\nstring(1) \"s\"\n\
+         [1,\"s\"][1,\"s\",\"s\"][1]{\"0\":1,\"k\":2.5}20\n",
+    );
+}
+
+/// A static addressed by a typed by-reference parameter keeps that type, and what a name holds
+/// after `unset` or `=&` detached it does not retype the static it named before.
+#[test]
+fn test_static_bound_by_reference_keeps_its_type() {
+    assert_static_output(
+        r#"<?php
+function inc(int &$a): void { $a += 2; }
+function after() { static $n = 0; inc($n); $n = $n + 1; return $n; }
+function detached() { static $x = 0; inc($x); $r = $x; unset($x); return $r . (isset($x) ? "y" : "n"); }
+function rebound(): int { static $x = 0; $y = 7; inc($x); $x = &$y; $x++; return $y; }
+var_dump(after(), after(), detached(), detached(), rebound(), rebound());
+"#,
+        "int(3)\nint(6)\nstring(2) \"2n\"\nstring(2) \"4n\"\nint(8)\nint(8)\n",
+    );
+}
+
+/// The lazily initialized static keeps its object type under a declared return type, however the
+/// missing instance is tested, and the instance survives between calls.
+#[test]
+fn test_static_lazy_object_under_declared_return_type() {
+    assert_static_output(
+        r#"<?php
+class A { public int $n = 0; }
+class B extends A { public int $m = 9; }
+function falsy(): A { static $o = null; if (!$o) { $o = new A(); } $o->n += 1; return $o; }
+function null_check(): A { static $o = null; if ($o === null) { $o = new A(); } $o->n += 1; return $o; }
+function truthy(): A { static $o; if ($o) { return $o; } $o = new A(); $o->n = 5; return $o; }
+function either(bool $s): A { static $o = null; if (!$o) { if ($s) { $o = new B(); } else { $o = new A(); } } $o->n += 1; return $o; }
+function param(?A $o): A { if (!$o) { $o = new A(); } return $o; }
+echo falsy()->n, falsy()->n, null_check()->n, null_check()->n, truthy()->n, truthy()->n, either(true)->n, either(false)->n, param(null)->n;
+"#,
+        "121255120",
+    );
+}
