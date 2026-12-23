@@ -677,6 +677,9 @@ pub(crate) struct LoweringContext<'m, 'f> {
     /// argument. That callee reads the raw payload, so the cell cannot be boxed. Kept across a
     /// restore like `boxed_static_cells`.
     pub(crate) typed_static_cells: HashMap<String, Span>,
+    /// Locals bound by `=&` to a static's persistent cell, with every static they may share one
+    /// with. It only grows, across a restore too: another path may keep an earlier binding.
+    static_cell_aliases: HashMap<String, HashSet<String>>,
     /// Locals still bound to their static's persistent cell.
     static_cell_locals: HashSet<String>,
     /// Locals widened to the inline tagged cell a `?int &$v` parameter reads. Their frame slot
@@ -936,6 +939,7 @@ impl<'m, 'f> LoweringContext<'m, 'f> {
             boxed_static_cells: HashSet::new(),
             boxed_static_locals: HashSet::new(),
             typed_static_cells: HashMap::new(),
+            static_cell_aliases: HashMap::new(),
             static_cell_locals: HashSet::new(),
             tagged_ref_locals: HashSet::new(),
             reference_marker_array_locals: HashSet::new(),
@@ -3240,6 +3244,12 @@ impl<'m, 'f> LoweringContext<'m, 'f> {
                 self.widen_static_cell_local(name);
             }
         }
+        // An alias shares the cell, whose payload its declaration chooses: box it there.
+        else if self.is_ref_bound_local(name) {
+            let cell_type = self.ref_cell_store_type(name, &previous_type).codegen_repr();
+            let value_type = self.builder.value_php_type(value.value).codegen_repr();
+            self.record_static_alias_store(name, &cell_type, &value_type);
+        }
         let previous_type = self.local_type(name);
         // A declared object view can sit over a boxed reference payload. PHP validates that
         // view on entry but still permits the function body to replace the shared cell with a
@@ -4375,6 +4385,33 @@ impl<'m, 'f> LoweringContext<'m, 'f> {
         true
     }
 
+    /// Returns the statics whose persistent cell `name` may address, itself or through `=&`.
+    pub(crate) fn static_cells_named(&self, name: &str) -> HashSet<String> {
+        let mut statics = self.static_cell_aliases.get(name).cloned().unwrap_or_default();
+        if self.static_cell_locals.contains(name) {
+            statics.insert(name.to_string());
+        }
+        statics
+    }
+
+    /// Boxes, from its declaration, a static cell that alias `name` stores another payload into.
+    ///
+    /// Checked integer arithmetic on a cell a typed parameter addresses narrows instead, as it
+    /// does through the static's own name.
+    pub(crate) fn record_static_alias_store(
+        &mut self, name: &str, cell_type: &PhpType, value_type: &PhpType,
+    ) {
+        if *cell_type == PhpType::Mixed || value_type == cell_type {
+            return;
+        }
+        let checked_int = *cell_type == PhpType::Int && *value_type == PhpType::Mixed;
+        for name in self.static_cell_aliases.get(name).cloned().unwrap_or_default() {
+            if !(checked_int && self.typed_static_cells.contains_key(&name)) {
+                self.boxed_static_cells.insert(name);
+            }
+        }
+    }
+
     /// Returns whether a local is still bound to its static's persistent cell.
     pub(crate) fn is_static_cell_local(&self, name: &str) -> bool {
         self.static_cell_locals.contains(name)
@@ -4537,6 +4574,10 @@ impl<'m, 'f> LoweringContext<'m, 'f> {
 
     /// Binds one local name to the same ref-cell pointer as another local.
     pub(crate) fn alias_local_ref_cell(&mut self, target: &str, source: &str, span: Option<Span>) {
+        let statics = self.static_cells_named(source);
+        if !statics.is_empty() {
+            self.static_cell_aliases.entry(target.to_string()).or_default().extend(statics);
+        }
         if target == source {
             return;
         }

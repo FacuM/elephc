@@ -55,7 +55,7 @@ mod promotable_arrays;
 mod array_layout_changes;
 pub(crate) mod null_probe;
 mod schema;
-mod static_storage;
+pub(crate) mod static_storage;
 mod stmt_check;
 mod type_compat;
 /// yield_validation
@@ -884,6 +884,9 @@ pub(crate) struct Checker {
     /// `(scope, static)` pairs with the type a call can find in the static on entry. It outlives
     /// the walk that learned it, like `promotable_view_denied`; see `static_storage`.
     pub static_entries: HashMap<(String, String), static_storage::StaticEntry>,
+    /// `(scope, name)` of each local bound by `=&` or a by-reference capture to a static, with
+    /// the statics it may refer to. Rebuilt by each walk of the body that declares the static.
+    pub static_aliases: HashMap<(String, String), Vec<static_storage::StaticKey>>,
     /// AST address of the expression that forms the ENTIRE expression-statement currently being
     /// checked, or `None` outside one.
     ///
@@ -1584,6 +1587,9 @@ impl Checker {
         let mut current = place;
         while let ExprKind::ArrayAccess { array: base, .. } | ExprKind::ErrorSuppress(base) = &current.kind {
             current = base;
+        }
+        if let ExprKind::Variable(name) = &place.kind {
+            self.observe_static_element(name);
         }
         if let ExprKind::Variable(name) = &current.kind {
             self.reference_element_locals.insert(name.clone());

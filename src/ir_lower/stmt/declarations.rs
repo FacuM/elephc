@@ -168,7 +168,9 @@ pub(super) fn lower_static_var(ctx: &mut LoweringContext<'_, '_>, name: &str, in
         PhpType::Array(element) if matches!(**element, PhpType::Never)
     );
     let binds_cell = ctx.static_needs_ref_cell(name);
-    let boxed_cell = binds_cell && ctx.boxed_static_cells.contains(name);
+    let boxed_cell = binds_cell && (ctx.boxed_static_cells.contains(name)
+        || ctx.string_incdec_locals.contains(&crate::types::checker::static_storage::retyped_static_key(
+            &ctx.loop_storage_scope, name)));
     // A later store of another type is what the next call reads, so the initializer's type
     // cannot describe this static either (`numeric_storage::lower_body`).
     let boxed_local = !binds_cell && ctx.boxed_static_locals.contains(name);

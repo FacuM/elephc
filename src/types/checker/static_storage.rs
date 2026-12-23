@@ -20,8 +20,12 @@
 //!   afterwards is not observed (`Checker::end_static_binding`).
 //! - A static passed to a parameter `T &` of its initializer's scalar type `T` keeps that type:
 //!   the callee addresses the cell as a raw `T` (`Checker::pin_static_reference`).
+//! - `$a = &$x` and a by-reference capture give the static another name. Values stored through it
+//!   are observed for the static (`Checker::static_aliases`).
 //! - EIR lowering boxes the storage of such a static on its own evidence
-//!   (`ir_lower::numeric_storage`); this module only decides the types reads have.
+//!   (`ir_lower::numeric_storage`); this module only decides the types reads have. A closure is
+//!   lowered apart from the body that owns the static, so for a store made there the checker
+//!   publishes the decision under `retyped_static_key`.
 
 use crate::types::{PhpType, TypeEnv};
 
@@ -29,6 +33,16 @@ use super::Checker;
 
 /// Widenings one static may take before its entry type becomes `mixed`.
 const MAX_REVISIONS: usize = 3;
+
+/// `(scope, name)` of one static.
+pub(crate) type StaticKey = (String, String);
+
+/// The `string_incdec_locals` key that asks lowering to box the cell of static `name`.
+///
+/// The sigil keeps it apart from the counter contract of a local with the same name.
+pub(crate) fn retyped_static_key(scope: &str, name: &str) -> (String, String) {
+    (scope.to_string(), format!("\u{1}static:{name}"))
+}
 
 /// The type the values of one static have when a call enters its body.
 #[derive(Clone, Debug)]
@@ -45,6 +59,8 @@ pub struct StaticEntry {
     pinned: bool,
     /// Whether an assignment may store `null`; never cleared.
     stores_null: bool,
+    /// Whether a closure widened it through a by-reference capture; never cleared.
+    retyped_by_capture: bool,
 }
 
 impl Checker {
@@ -55,11 +71,18 @@ impl Checker {
     /// the join, so a placeholder type does not widen the static for good.
     pub(crate) fn static_entry_type(&mut self, name: &str, init: PhpType) -> PhpType {
         let key = (self.current_loop_storage_scope.clone(), name.to_string());
-        let entry = self.static_entries.entry(key).or_insert_with(|| StaticEntry {
+        let entry = self.static_entries.entry(key.clone()).or_insert_with(|| StaticEntry {
             initial: init.clone(), ty: init.clone(), revisions: 0, bound: true, pinned: false,
-            stores_null: false,
+            stores_null: false, retyped_by_capture: false,
         });
         entry.bound = true;
+        // The aliases a previous walk recorded are bound again where this walk reaches them.
+        for statics in self.static_aliases.values_mut() {
+            statics.retain(|aliased| *aliased != key);
+        }
+        if entry.retyped_by_capture {
+            self.string_incdec_locals.insert(retyped_static_key(&key.0, name));
+        }
         if entry.initial != init {
             entry.pinned = false;
             entry.ty = if entry.revisions >= MAX_REVISIONS { PhpType::Mixed } else { init.clone() };
@@ -68,16 +91,60 @@ impl Checker {
         entry.ty.clone()
     }
 
+    /// Returns the statics `name` may refer to here: its own, or those it is an alias of.
+    fn statics_named(&self, name: &str) -> Vec<StaticKey> {
+        let key = (self.current_loop_storage_scope.clone(), name.to_string());
+        let mut statics = self.static_aliases.get(&key).cloned().unwrap_or_default();
+        if self.active_statics.contains(name)
+            && self.static_entries.get(&key).is_some_and(|entry| entry.bound)
+        {
+            statics.push(key);
+        }
+        statics
+    }
+
     /// Records that `name` is rebound here and stops naming its static for the rest of the walk.
     ///
     /// Ignored inside a conditional scope, where the other path still writes the static.
     pub(crate) fn end_static_binding(&mut self, name: &str) {
-        if self.local_conditional_depth > 0 || !self.active_statics.contains(name) {
+        if self.local_conditional_depth > 0 {
             return;
         }
         let key = (self.current_loop_storage_scope.clone(), name.to_string());
-        if let Some(entry) = self.static_entries.get_mut(&key) {
-            entry.bound = false;
+        self.static_aliases.remove(&key);
+        if self.active_statics.contains(name) {
+            if let Some(entry) = self.static_entries.get_mut(&key) {
+                entry.bound = false;
+            }
+        }
+    }
+
+    /// Records `$target = &$source`: from here on `target` names what `source` names.
+    pub(crate) fn alias_static_binding(&mut self, target: &str, source: &str) {
+        let statics = self.statics_named(source);
+        self.end_static_binding(target);
+        self.add_static_aliases(self.current_loop_storage_scope.clone(), target, statics);
+    }
+
+    /// Records that the closure body `scope` reaches this body's statics through its
+    /// by-reference captures.
+    pub(crate) fn alias_captured_statics(&mut self, scope: &str, capture_refs: &[String]) {
+        for name in capture_refs {
+            let statics = self.statics_named(name);
+            self.add_static_aliases(scope.to_string(), name, statics);
+        }
+    }
+
+    /// Adds `statics` to those `name` may refer to in `scope`.
+    fn add_static_aliases(&mut self, scope: String, name: &str, statics: Vec<StaticKey>) {
+        if statics.is_empty() {
+            return;
+        }
+        let known = self.static_aliases.entry((scope, name.to_string())).or_default();
+        for aliased in statics {
+            if !known.contains(&aliased) {
+                known.push(aliased);
+            }
         }
     }
 
@@ -94,12 +161,8 @@ impl Checker {
     /// The first one counts as a revision: an earlier statement of the body may have relied on
     /// `static_object_view`.
     pub(crate) fn note_static_null_store(&mut self, name: &str) {
-        if !self.active_statics.contains(name) {
-            return;
-        }
-        let key = (self.current_loop_storage_scope.clone(), name.to_string());
-        if let Some(entry) = self.static_entries.get_mut(&key) {
-            if entry.bound && !entry.stores_null {
+        for key in self.statics_named(name) {
+            if let Some(entry) = self.static_entries.get_mut(&key).filter(|entry| !entry.stores_null) {
                 entry.stores_null = true;
                 entry.revisions += 1;
             }
@@ -132,29 +195,31 @@ impl Checker {
     ///
     /// Undoing an earlier widening counts as a revision, so the body is walked again.
     pub(crate) fn pin_static_reference(&mut self, name: &str, expected: &PhpType) {
-        if !matches!(expected, PhpType::Int | PhpType::Float | PhpType::Bool | PhpType::Str)
-            || !self.active_statics.contains(name)
-        {
+        if !matches!(expected, PhpType::Int | PhpType::Float | PhpType::Bool | PhpType::Str) {
             return;
         }
-        let key = (self.current_loop_storage_scope.clone(), name.to_string());
-        let Some(entry) = self.static_entries.get_mut(&key) else { return; };
-        if !entry.bound || entry.pinned || entry.initial != *expected {
-            return;
-        }
-        entry.pinned = true;
-        if entry.ty != entry.initial {
-            entry.ty = entry.initial.clone();
-            entry.revisions += 1;
+        for key in self.statics_named(name) {
+            let Some(entry) = self.static_entries.get_mut(&key) else { continue; };
+            if entry.pinned || entry.initial != *expected {
+                continue;
+            }
+            entry.pinned = true;
+            if entry.ty != entry.initial {
+                entry.ty = entry.initial.clone();
+                entry.revisions += 1;
+            }
         }
     }
 
-    /// Widens the entry types of this body's statics to the types they hold in `env`.
+    /// Widens the entry types of the statics this body can name to the types they hold in `env`.
     pub(crate) fn observe_static_bindings(&mut self, env: &TypeEnv) {
-        if self.active_statics.is_empty() {
+        if self.active_statics.is_empty() && self.static_aliases.is_empty() {
             return;
         }
         let bound: Vec<_> = self.active_statics.iter()
+            .chain(self.static_aliases.keys()
+                .filter(|(scope, _)| *scope == self.current_loop_storage_scope)
+                .map(|(_, name)| name))
             .filter_map(|name| env.get(name).map(|ty| (name.clone(), ty.clone())))
             .collect();
         for (name, ty) in bound {
@@ -162,23 +227,36 @@ impl Checker {
         }
     }
 
-    /// Widens the entry type of static `name` when it does not hold a value of type `ty`.
+    /// Widens a scalar static that an array literal references as an element (`[&$x]`).
+    ///
+    /// The element shares a boxed cell with the static, and a write through the array can store
+    /// anything there without naming the static again.
+    pub(crate) fn observe_static_element(&mut self, name: &str) {
+        let scalar = self.statics_named(name).iter().any(|key| self.static_entries.get(key)
+            .is_some_and(|entry| matches!(entry.initial,
+                PhpType::Int | PhpType::Float | PhpType::Bool | PhpType::False | PhpType::Str)));
+        if scalar {
+            self.observe_static_value(name, &PhpType::Mixed);
+        }
+    }
+
+    /// Widens the entry type of the static `name` refers to when it does not hold a value of
+    /// type `ty`.
     ///
     /// A no-op for any other local. Assignments call it with the stored type because the merged
     /// binding hides a `null` and some container conversions.
     pub(crate) fn observe_static_value(&mut self, name: &str, ty: &PhpType) {
-        if !self.active_statics.contains(name) {
-            return;
-        }
-        let key = (self.current_loop_storage_scope.clone(), name.to_string());
-        let Some(entry) = self.static_entries.get(&key) else { return; };
-        if !entry.bound || entry.pinned {
-            return;
-        }
-        let Some(widened) = self.widened_static_entry(entry, ty) else { return; };
-        if let Some(entry) = self.static_entries.get_mut(&key) {
-            entry.ty = widened;
-            entry.revisions += 1;
+        for key in self.statics_named(name) {
+            let Some(entry) = self.static_entries.get(&key).filter(|entry| !entry.pinned) else {
+                continue;
+            };
+            let Some(widened) = self.widened_static_entry(entry, ty) else { continue; };
+            let captured = key.0 != self.current_loop_storage_scope;
+            if let Some(entry) = self.static_entries.get_mut(&key) {
+                entry.ty = widened;
+                entry.revisions += 1;
+                entry.retyped_by_capture |= captured;
+            }
         }
     }
 

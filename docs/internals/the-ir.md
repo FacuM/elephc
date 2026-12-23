@@ -794,6 +794,10 @@ stores or needs another payload type, lowering starts the body again with the ce
 by-reference parameter, which needs the raw payload, is refused. Bodies that call `eval()` keep
 the raw `StaticLocal` storage.
 
+Stores through an `=&` alias count for the static whose cell the alias shares. A closure body is
+lowered apart from the static's own, so for a store through a by-reference capture the checker
+asks for the boxed cell (`static_storage::retyped_static_key`).
+
 A plain `StaticLocal` follows the same rule. A call enters with the value the previous one
 stored, so when some store, or the slot's final type, differs from the initializer's type,
 `numeric_storage::lower_body` lowers the body again with the static boxed as `Mixed` from its

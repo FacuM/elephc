@@ -282,16 +282,24 @@ fn box_retyped_static_cells(ctx: &mut LoweringContext<'_, '_>) {
             _ => None,
         })
         .collect();
-    let mut retyped = Vec::new();
+    let cell_types: HashMap<String, PhpType> = cells.iter().filter_map(|(slot, ty)| {
+        Some((function.locals[slot.as_raw() as usize].name.clone()?, ty.clone()))
+    }).collect();
+    let (mut retyped, mut alias_stores) = (Vec::new(), Vec::new());
     for inst in function.instructions.iter().filter(|inst| inst.op == Op::StoreRefCell) {
         let (Some(Immediate::LocalSlot(slot)), Some(&value)) = (&inst.immediate, inst.operands.first())
         else {
             continue;
         };
-        let Some(cell) = cells.get(slot) else { continue; };
         let local = &function.locals[slot.as_raw() as usize];
         let stored = function.value(value).map(|value| value.php_type.codegen_repr());
         let Some(name) = local.name.as_ref() else { continue; };
+        let Some(cell) = cells.get(slot) else {
+            if let Some(stored) = stored {
+                alias_stores.push((name.clone(), stored));
+            }
+            continue;
+        };
         if *cell != PhpType::Mixed && stored.as_ref() != Some(cell)
             && !(*cell == PhpType::Int && ctx.typed_static_cells.contains_key(name))
         {
@@ -299,6 +307,14 @@ fn box_retyped_static_cells(ctx: &mut LoweringContext<'_, '_>) {
         }
     }
     ctx.boxed_static_cells.extend(retyped);
+    // An alias has a slot of its own, so its stores name the static only through the alias map.
+    for (alias, stored) in alias_stores {
+        for name in ctx.static_cells_named(&alias) {
+            if let Some(cell) = cell_types.get(&name) {
+                ctx.record_static_alias_store(&alias, cell, &stored);
+            }
+        }
+    }
 }
 
 /// Records the plain statics whose storage no longer matches their initializer's type, and

@@ -452,8 +452,10 @@ pub(super) fn check_ref_assign(
         }
         _ => false,
     };
-    if !matches!(&source.kind, ExprKind::Variable(source_name) if source_name == target) {
-        checker.end_static_binding(target);
+    match &source.kind {
+        ExprKind::Variable(source_name) if source_name == target => {}
+        ExprKind::Variable(source_name) => checker.alias_static_binding(target, source_name),
+        _ => checker.end_static_binding(target),
     }
     // `=&` always replaces the target binding. Preserve provenance only when the new source is
     // itself the same managed Mixed cell, never from a prior binding of this name.

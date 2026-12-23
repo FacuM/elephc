@@ -185,3 +185,36 @@ echo falsy()->n, falsy()->n, null_check()->n, null_check()->n, truthy()->n, trut
         "121255120",
     );
 }
+
+/// A value stored through another name for the static, an `=&` alias, a by-reference capture or
+/// an array element, retypes it like a store through its own name.
+#[test]
+fn test_static_retyped_through_a_reference() {
+    assert_static_output(
+        r#"<?php
+function inc(int &$a): void { $a += 2; }
+function stored() { static $x = 0; $a = &$x; $a = 1.5; echo $x, ","; }
+function before() { static $x = 0; $r = $x; $a = &$x; $a += 1.5; return $r; }
+function chained() { static $x = 0; $a = &$x; $b = &$a; $b += 2.5; return $x; }
+function overflowed() { static $x = PHP_INT_MAX; $a = &$x; $a++; return $x; }
+function reset_null() { static $x = 0; $r = $x; $a = &$x; $a = null; return $r; }
+function chosen(bool $c) { static $x = 0; static $y = 0; if ($c) { $a = &$x; } else { $a = &$y; } $a += 0.5; return $x . "/" . $y; }
+function captured() { static $x = 0; $g = function () use (&$x) { $x += 1.5; }; $g(); return $x; }
+function element() { static $x = 0; $o = [&$x]; $o[0] = 1.5; return $x; }
+function pushed() { static $x = [1]; $a = &$x; $a[] = "s"; return json_encode($x); }
+function typed() { static $x = 0; $a = &$x; inc($a); $x++; return $x; }
+function released() { static $x = 0; $a = &$x; $a++; unset($a); $a = 0.5; return $x + $a; }
+stored(); stored(); echo "\n";
+var_dump(before(), before(), chained(), chained(), overflowed(), overflowed());
+var_dump(reset_null(), reset_null(), chosen(true), chosen(false), chosen(true));
+var_dump(captured(), captured(), element(), element());
+echo pushed(), pushed(), typed(), typed(), "|", released(), ",", released(), "\n";
+"#,
+        "1.5,1.5,\n\
+         int(0)\nfloat(1.5)\nfloat(2.5)\nfloat(5)\n\
+         float(9.223372036854776E+18)\nfloat(9.223372036854776E+18)\n\
+         int(0)\nNULL\nstring(5) \"0.5/0\"\nstring(7) \"0.5/0.5\"\nstring(5) \"1/0.5\"\n\
+         float(1.5)\nfloat(3)\nfloat(1.5)\nfloat(1.5)\n\
+         [1,\"s\"][1,\"s\",\"s\"]36|1.5,2.5\n",
+    );
+}

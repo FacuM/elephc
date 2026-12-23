@@ -94,13 +94,16 @@ fn record_typed_static_reference(
         _ => arg,
     };
     let ExprKind::Variable(name) = &place.kind else { return; };
-    if ctx.is_static_cell_local(name)
+    let statics = ctx.static_cells_named(name);
+    if !statics.is_empty()
         && sig.ref_params.get(index).copied().unwrap_or(false)
         && index < crate::types::call_args::regular_param_count(sig)
         && sig.params.get(index).is_some_and(|(_, ty)| matches!(ty.codegen_repr(),
             PhpType::Int | PhpType::Float | PhpType::Bool | PhpType::Str))
     {
-        ctx.typed_static_cells.entry(name.clone()).or_insert(arg.span);
+        for name in statics {
+            ctx.typed_static_cells.entry(name).or_insert(arg.span);
+        }
     }
 }
 
