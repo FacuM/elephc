@@ -83,13 +83,11 @@ pub fn emit_in_array_mixed_int(emitter: &mut Emitter) {
     emitter.instruction("b __rt_in_array_mixed_int_next");                      // continue after a float mismatch or NaN
 
     emitter.label("__rt_in_array_mixed_int_compare_string");
-    emitter.instruction("bl __rt_str_to_number");                               // parse the unboxed bounded string and return flag x0 plus double d0
-    emitter.instruction("cbz x0, __rt_in_array_mixed_int_next");                // PHP 8 non-numeric strings are never equal to an integer
-    emitter.instruction("ldr x9, [sp, #24]");                                   // reload the integer needle after numeric-string parsing
-    emitter.instruction("scvtf d1, x9");                                        // widen the integer needle for the parsed-string comparison
-    emitter.instruction("fcmp d0, d1");                                         // compare the parsed numeric string with the integer needle
-    emitter.instruction("b.eq __rt_in_array_mixed_int_true");                   // stop after an ordered numerically-equal string
-    emitter.instruction("b __rt_in_array_mixed_int_next");                      // continue after a numeric-string mismatch
+    emitter.instruction("ldr x3, [sp, #24]");                                   // pass the integer needle
+    emitter.instruction("mov x0, #0");                                          // tag the needle as an int
+    emitter.instruction("bl __rt_num_str_loose_eq");                            // compare the needle with the unboxed string under PHP rules
+    emitter.instruction("cbnz x0, __rt_in_array_mixed_int_true");               // stop after the first equal string
+    emitter.instruction("b __rt_in_array_mixed_int_next");                      // continue after a string mismatch
 
     emitter.label("__rt_in_array_mixed_int_compare_bool");
     emitter.instruction("ldr x9, [sp, #24]");                                   // reload the integer needle for PHP truthiness
@@ -184,15 +182,13 @@ fn emit_in_array_mixed_int_linux_x86_64(emitter: &mut Emitter) {
     emitter.instruction("jmp __rt_in_array_mixed_int_next_x86");                // continue after a float mismatch or NaN
 
     emitter.label("__rt_in_array_mixed_int_compare_string_x86");
-    emitter.instruction("mov rax, rdi");                                        // move the unboxed string pointer into the numeric parser input register
-    emitter.instruction("call __rt_str_to_number");                             // parse the bounded string and return flag rax plus double xmm0
-    emitter.instruction("test rax, rax");                                       // did the complete string parse as numeric?
-    emitter.instruction("je __rt_in_array_mixed_int_next_x86");                 // PHP 8 non-numeric strings are never equal to an integer
-    emitter.instruction("cvtsi2sd xmm1, QWORD PTR [rbp - 32]");                 // widen the integer needle for the parsed-string comparison
-    emitter.instruction("ucomisd xmm0, xmm1");                                  // compare the parsed numeric string with the integer needle
-    emitter.instruction("jp __rt_in_array_mixed_int_next_x86");                 // unordered parsed values never compare equal
-    emitter.instruction("je __rt_in_array_mixed_int_true_x86");                 // stop after an ordered numerically-equal string
-    emitter.instruction("jmp __rt_in_array_mixed_int_next_x86");                // continue after a numeric-string mismatch
+    emitter.instruction("mov rax, rdi");                                        // move the unboxed string pointer into the helper's string register
+    emitter.instruction("mov rsi, QWORD PTR [rbp - 32]");                       // pass the integer needle
+    emitter.instruction("xor edi, edi");                                        // tag the needle as an int
+    emitter.instruction("call __rt_num_str_loose_eq");                          // compare the needle with the unboxed string under PHP rules
+    emitter.instruction("test rax, rax");                                       // did the string equal the needle?
+    emitter.instruction("jne __rt_in_array_mixed_int_true_x86");                // stop after the first equal string
+    emitter.instruction("jmp __rt_in_array_mixed_int_next_x86");                // continue after a string mismatch
 
     emitter.label("__rt_in_array_mixed_int_compare_bool_x86");
     emitter.instruction("cmp QWORD PTR [rbp - 32], 0");                         // determine whether the integer needle is truthy

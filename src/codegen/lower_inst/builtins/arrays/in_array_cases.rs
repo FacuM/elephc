@@ -258,12 +258,14 @@ pub(super) fn lower_in_array_string_needle_int_array_aarch64(
     array: ValueId,
 ) -> Result<()> {
     let loop_label = ctx.next_label("in_array_str_int_loop");
+    let exact_label = ctx.next_label("in_array_str_int_exact");
+    let next_label = ctx.next_label("in_array_str_int_next");
     let found_label = ctx.next_label("in_array_str_int_found");
     let end_label = ctx.next_label("in_array_str_int_end");
     let done_label = ctx.next_label("in_array_str_int_done");
 
     ctx.load_string_value_to_regs(needle, "x1", "x2")?;
-    abi::emit_call_label(ctx.emitter, "__rt_str_to_number");
+    abi::emit_call_label(ctx.emitter, "__rt_str_numeric_ex");
     ctx.emitter.instruction("cmp x0, #0");                                      // reject non-numeric strings for PHP number/string loose equality
     ctx.emitter.instruction(&format!("b.eq {}", end_label));                    // a non-numeric string needle cannot equal an int element
     ctx.emitter.instruction("fmov d1, d0");                                     // preserve the parsed numeric-string value for the scan
@@ -275,9 +277,15 @@ pub(super) fn lower_in_array_string_needle_int_array_aarch64(
     ctx.emitter.instruction("cmp x12, x9");                                     // compare the scan index against indexed-array length
     ctx.emitter.instruction(&format!("b.ge {}", end_label));                    // finish with false after all integer elements are scanned
     ctx.emitter.instruction("ldr x13, [x10, x12, lsl #3]");                     // load the current integer element
-    ctx.emitter.instruction("scvtf d0, x13");                                   // promote the integer element for PHP numeric comparison
+    ctx.emitter.instruction(&format!("cbnz x1, {}", exact_label));              // an integer needle compares without going through a double
+    ctx.emitter.instruction("scvtf d0, x13");                                   // promote the integer element to match a float-form needle
     ctx.emitter.instruction("fcmp d0, d1");                                     // compare element number with parsed string number
     ctx.emitter.instruction(&format!("b.eq {}", found_label));                  // stop when the numeric values match
+    ctx.emitter.instruction(&format!("b {}", next_label));                      // a float-form needle skips the exact comparison
+    ctx.emitter.label(&exact_label);
+    ctx.emitter.instruction("cmp x13, x3");                                     // compare the element with the integer needle exactly
+    ctx.emitter.instruction(&format!("b.eq {}", found_label));                  // stop when the integers match
+    ctx.emitter.label(&next_label);
     ctx.emitter.instruction("add x12, x12, #1");                                // advance to the next indexed int element
     ctx.emitter.instruction(&format!("b {}", loop_label));                      // continue scanning remaining int payload slots
     ctx.emitter.label(&found_label);
@@ -296,12 +304,14 @@ pub(super) fn lower_in_array_string_needle_int_array_x86_64(
     array: ValueId,
 ) -> Result<()> {
     let loop_label = ctx.next_label("in_array_str_int_loop");
+    let exact_label = ctx.next_label("in_array_str_int_exact");
+    let next_label = ctx.next_label("in_array_str_int_next");
     let found_label = ctx.next_label("in_array_str_int_found");
     let end_label = ctx.next_label("in_array_str_int_end");
     let done_label = ctx.next_label("in_array_str_int_done");
 
     ctx.load_string_value_to_regs(needle, "rax", "rdx")?;
-    abi::emit_call_label(ctx.emitter, "__rt_str_to_number");
+    abi::emit_call_label(ctx.emitter, "__rt_str_numeric_ex");
     ctx.emitter.instruction("test rax, rax");                                   // reject non-numeric strings for PHP number/string loose equality
     ctx.emitter.instruction(&format!("je {}", end_label));                      // a non-numeric string needle cannot equal an int element
     ctx.emitter.instruction("movapd xmm1, xmm0");                               // preserve the parsed numeric-string value for the scan
@@ -313,10 +323,16 @@ pub(super) fn lower_in_array_string_needle_int_array_x86_64(
     ctx.emitter.instruction("cmp r12, r11");                                    // compare the scan index against indexed-array length
     ctx.emitter.instruction(&format!("jge {}", end_label));                     // finish with false after all integer elements are scanned
     ctx.emitter.instruction("mov rax, QWORD PTR [r10 + r12*8]");                // load the current integer element
-    ctx.emitter.instruction("cvtsi2sd xmm0, rax");                              // promote the integer element for PHP numeric comparison
+    ctx.emitter.instruction("test rdx, rdx");                                   // did the needle spell an integer?
+    ctx.emitter.instruction(&format!("jne {}", exact_label));                   // an integer needle compares without going through a double
+    ctx.emitter.instruction("cvtsi2sd xmm0, rax");                              // promote the integer element to match a float-form needle
     ctx.emitter.instruction("ucomisd xmm0, xmm1");                              // compare element number with parsed string number
-    ctx.emitter.instruction(&format!("jp {}", end_label));                      // unordered parsed values are never equal
     ctx.emitter.instruction(&format!("je {}", found_label));                    // stop when the numeric values match
+    ctx.emitter.instruction(&format!("jmp {}", next_label));                    // a float-form needle skips the exact comparison
+    ctx.emitter.label(&exact_label);
+    ctx.emitter.instruction("cmp rax, r8");                                     // compare the element with the integer needle exactly
+    ctx.emitter.instruction(&format!("je {}", found_label));                    // stop when the integers match
+    ctx.emitter.label(&next_label);
     ctx.emitter.instruction("add r12, 1");                                      // advance to the next indexed int element
     ctx.emitter.instruction(&format!("jmp {}", loop_label));                    // continue scanning remaining int payload slots
     ctx.emitter.label(&found_label);

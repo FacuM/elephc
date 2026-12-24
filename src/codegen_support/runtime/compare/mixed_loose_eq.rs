@@ -281,14 +281,9 @@ fn emit_mixed_loose_eq_aarch64(emitter: &mut Emitter) {
     emitter.instruction("b.ne __rt_mle_false");                                 // strings never equal callables
     emitter.label("__rt_mle_left_string_parse");
     emitter.instruction("ldp x1, x2, [sp, #32]");                               // reload the left string pointer and length
-    emitter.instruction("bl __rt_str_to_number");                               // parse the left string under PHP numeric rules
-    emitter.instruction("cbz x0, __rt_mle_false");                              // a non-numeric string never equals a number
-    emitter.instruction("str d0, [sp, #72]");                                   // save the parsed left numeric value
-    emitter.instruction("ldr x0, [sp, #8]");                                    // reload the right boxed operand
-    emitter.instruction("bl __rt_mixed_cast_float");                            // read the numeric value of the right operand
-    emitter.instruction("ldr d1, [sp, #72]");                                   // reload the parsed left numeric value
-    emitter.instruction("fcmp d1, d0");                                         // compare the parsed string against the number
-    emitter.instruction("cset x0, eq");                                         // materialize the string-versus-number result
+    emitter.instruction("ldr x0, [sp, #48]");                                   // pass the right number's runtime tag
+    emitter.instruction("ldr x3, [sp, #56]");                                   // pass the right number's payload word
+    emitter.instruction("bl __rt_num_str_loose_eq");                            // compare the number with the string under PHP rules
     emitter.instruction("b __rt_mle_done");                                     // return the string-versus-number result
 
     emitter.label("__rt_mle_right_string_number");
@@ -301,15 +296,10 @@ fn emit_mixed_loose_eq_aarch64(emitter: &mut Emitter) {
     emitter.instruction("b.ne __rt_mle_false");                                 // strings never equal callables
     emitter.label("__rt_mle_right_string_parse");
     emitter.instruction("ldp x1, x2, [sp, #56]");                               // reload the right string pointer and length
-    emitter.instruction("bl __rt_str_to_number");                               // parse the right string under PHP numeric rules
-    emitter.instruction("cbz x0, __rt_mle_false");                              // a non-numeric string never equals a number
-    emitter.instruction("str d0, [sp, #72]");                                   // save the parsed right numeric value
-    emitter.instruction("ldr x0, [sp, #0]");                                    // reload the left boxed operand
-    emitter.instruction("bl __rt_mixed_cast_float");                            // read the numeric value of the left operand
-    emitter.instruction("ldr d1, [sp, #72]");                                   // reload the parsed right numeric value
-    emitter.instruction("fcmp d0, d1");                                         // compare the number against the parsed string
-    emitter.instruction("cset x0, eq");                                         // materialize the number-versus-string result
-    emitter.instruction("b __rt_mle_done");                                     // return the number-versus-string result
+    emitter.instruction("ldr x0, [sp, #24]");                                   // pass the left number's runtime tag
+    emitter.instruction("ldr x3, [sp, #32]");                                   // pass the left number's payload word
+    emitter.instruction("bl __rt_num_str_loose_eq");                            // compare the number with the string under PHP rules
+    emitter.instruction("b __rt_mle_done");                                     // return the string-versus-number result
 
     // -- numeric and identity fallbacks --
     emitter.label("__rt_mle_numeric");
@@ -629,14 +619,10 @@ fn emit_mixed_loose_eq_x86_64(emitter: &mut Emitter) {
     emitter.label("__rt_mle_left_string_parse");
     emitter.instruction("mov rax, QWORD PTR [rbp - 40]");                       // reload the left string pointer
     emitter.instruction("mov rdx, QWORD PTR [rbp - 48]");                       // reload the left string length
-    abi::emit_call_label(emitter, "__rt_str_to_number"); // parse the left string under PHP numeric rules
-    emitter.instruction("test rax, rax");                                       // did the left string parse as fully numeric?
-    emitter.instruction("jz __rt_mle_false");                                   // a non-numeric string never equals a number
-    emitter.instruction("movsd QWORD PTR [rbp - 80], xmm0");                    // save the parsed left numeric value
-    emitter.instruction("mov rax, QWORD PTR [rbp - 16]");                       // reload the right boxed operand
-    abi::emit_call_label(emitter, "__rt_mixed_cast_float"); // read the numeric value of the right operand
-    emitter.instruction("movsd xmm1, QWORD PTR [rbp - 80]");                    // reload the parsed left numeric value
-    emitter.instruction("jmp __rt_mle_compare_doubles");                        // compare the parsed string against the number
+    emitter.instruction("mov rdi, QWORD PTR [rbp - 56]");                       // pass the right number's runtime tag
+    emitter.instruction("mov rsi, QWORD PTR [rbp - 64]");                       // pass the right number's payload word
+    abi::emit_call_label(emitter, "__rt_num_str_loose_eq");                     // compare the number with the string under PHP rules
+    emitter.instruction("jmp __rt_mle_done");                                   // return the string-versus-number result
 
     emitter.label("__rt_mle_right_string_number");
     emitter.instruction("mov r10, QWORD PTR [rbp - 32]");                       // reload the left runtime tag
@@ -649,14 +635,10 @@ fn emit_mixed_loose_eq_x86_64(emitter: &mut Emitter) {
     emitter.label("__rt_mle_right_string_parse");
     emitter.instruction("mov rax, QWORD PTR [rbp - 64]");                       // reload the right string pointer
     emitter.instruction("mov rdx, QWORD PTR [rbp - 72]");                       // reload the right string length
-    abi::emit_call_label(emitter, "__rt_str_to_number"); // parse the right string under PHP numeric rules
-    emitter.instruction("test rax, rax");                                       // did the right string parse as fully numeric?
-    emitter.instruction("jz __rt_mle_false");                                   // a non-numeric string never equals a number
-    emitter.instruction("movsd QWORD PTR [rbp - 80], xmm0");                    // save the parsed right numeric value
-    emitter.instruction("mov rax, QWORD PTR [rbp - 8]");                        // reload the left boxed operand
-    abi::emit_call_label(emitter, "__rt_mixed_cast_float"); // read the numeric value of the left operand
-    emitter.instruction("movsd xmm1, QWORD PTR [rbp - 80]");                    // reload the parsed right numeric value
-    emitter.instruction("jmp __rt_mle_compare_doubles");                        // compare the number against the parsed string
+    emitter.instruction("mov rdi, QWORD PTR [rbp - 32]");                       // pass the left number's runtime tag
+    emitter.instruction("mov rsi, QWORD PTR [rbp - 40]");                       // pass the left number's payload word
+    abi::emit_call_label(emitter, "__rt_num_str_loose_eq");                     // compare the number with the string under PHP rules
+    emitter.instruction("jmp __rt_mle_done");                                   // return the string-versus-number result
 
     // -- numeric and identity fallbacks --
     emitter.label("__rt_mle_numeric");

@@ -4820,6 +4820,23 @@ eval('echo "a" == "a"; echo "a" != "b"; echo "" == null; echo "10" == 10; echo "
     assert_eq!(out, "111111");
 }
 
+/// Verifies eval compares an int with an integer string exactly, rejects NUL bytes, and
+/// matches an infinite float with its string form.
+#[test]
+fn test_eval_loose_equality_of_numbers_and_numeric_strings_matches_php() {
+    let out = compile_and_run(
+        r#"<?php
+eval('
+$n = 9007199254740993; $near = "9007199254740992"; $same = "9007199254740993"; $nul = "5\0";
+echo $n == $near ? 1 : 0, $near == $n ? 1 : 0, $n != $near ? 1 : 0, in_array($n, [$near]) ? 1 : 0;
+echo $n == $same ? 1 : 0, $same == $n ? 1 : 0, 5 == $nul ? 1 : 0, $nul == 5.0 ? 1 : 0, 5.0 == "5" ? 1 : 0;
+echo INF == "INF" ? 1 : 0, "-INF" == -INF ? 1 : 0, INF == "-INF" ? 1 : 0, NAN == "NAN" ? 1 : 0;
+');
+"#,
+    );
+    assert_eq!(out, "0010110011100");
+}
+
 /// Verifies strict scalar equality in eval preserves PHP type identity.
 #[test]
 fn test_eval_scalar_strict_equality_executes_through_bridge() {

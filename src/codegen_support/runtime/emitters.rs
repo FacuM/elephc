@@ -69,6 +69,7 @@ pub(crate) fn emit_runtime(emitter: &mut Emitter, features: RuntimeFeatures) {
     strings::emit_str_numeric_ex(emitter);
     strings::emit_str_smart_cmp(emitter);
     strings::emit_str_loose_eq(emitter);
+    strings::emit_num_str_loose_eq(emitter);
     strings::emit_number_format(emitter);
     strings::emit_strcopy(emitter);
     strings::emit_str_dup_owned(emitter);

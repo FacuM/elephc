@@ -1,6 +1,6 @@
 //! Purpose:
-//! Emits string numeric-detection helpers used by PHP loose comparison, `is_numeric()`,
-//! the `(float)` string cast, and int-parameter coercion.
+//! Emits string numeric-detection helpers used by PHP ordering against a number, the
+//! `(float)` string cast, and int-parameter coercion.
 //! Converts pointer/length PHP strings through libc `strtod` after clipping them to
 //! PHP's own numeric-string grammar.
 //!

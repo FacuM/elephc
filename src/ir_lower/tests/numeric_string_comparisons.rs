@@ -51,3 +51,30 @@ echo reviewTypedNumeric("2\0"), reviewBoxedNumeric("2\0");
         }
     }
 }
+
+/// Every backend compares a number with a string through the shared exact helper.
+#[test]
+fn number_string_equality_uses_the_exact_helper_on_all_targets() {
+    use crate::codegen::platform::Target;
+    use std::path::Path;
+
+    let source = r#"<?php
+function typedPair(int $a, string $b): bool { return $a == $b; }
+function boxedPair(int $a, mixed $b): bool { return $a != $b; }
+function floatPair(float $a, string $b): bool { return $b == $a; }
+function needleInt(int $a, string $b): bool { return in_array($a, [$b, "x"]); }
+echo typedPair(1, "1"), boxedPair(1, "1"), floatPair(1.0, "1"), needleInt(1, "1");
+"#;
+    for name in ["macos-aarch64", "ios-arm64", "ios-sim-arm64", "linux-aarch64", "linux-x86_64"] {
+        let module = super::lower_source_at_for_target(
+            source, Path::new("main.php"), Path::new("."), Target::parse(name).unwrap(),
+        );
+        let assembly = crate::codegen::generate_user_asm_from_ir(&module, false, false)
+            .unwrap_or_else(|error| panic!("{name}: {error:?}"));
+        for function in ["typedPair", "boxedPair", "floatPair", "needleInt"] {
+            let body = function_body(&assembly, function, name);
+            assert!(body.contains("__rt_num_str_loose_eq"), "{name} {function}: {body}");
+            assert!(!body.contains("__rt_str_to_number"), "{name} {function}: {body}");
+        }
+    }
+}

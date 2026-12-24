@@ -19,6 +19,7 @@ mod php_num_scan;
 mod str_eq;
 mod str_loose_eq;
 mod str_smart_cmp;
+mod num_str_loose_eq;
 mod locale_strtod;
 mod str_to_number;
 mod numeric_value;
@@ -167,6 +168,8 @@ pub use str_eq::emit_str_eq;
 pub use str_loose_eq::emit_str_loose_eq;
 /// Emit PHP's `zendi_smart_strcmp` and the numeric-string classification it needs.
 pub use str_smart_cmp::{emit_num_run_class, emit_str_numeric_ex, emit_str_smart_cmp};
+/// Emit PHP loose equality between a number and a string.
+pub use num_str_loose_eq::emit_num_str_loose_eq;
 /// Emit case-insensitive string equality check.
 pub use locale_strtod::{emit_locale_strtod, emit_normalize_decimal_point};
 pub use str_to_number::emit_str_to_number;

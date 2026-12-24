@@ -94,6 +94,9 @@ var_dump("9007199254740993" > "9007199254740992");    // true  — both round to
 var_dump("9007199254740993" == "9007199254740992");   // false
 ```
 
+`==` and `!=` between an `int` and an integer string are exact in the same way, so
+`9007199254740993 == "9007199254740992"` is `false`.
+
 Integer text too large for `int` follows PHP's own fallbacks rather than the float value.
 Two sides that overflowed the same way and round to the same float compare **by bytes**, and
 an in-range integer against an overflowed one is ordered by the overflow's sign alone:

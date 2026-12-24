@@ -132,7 +132,7 @@ Two limitations remain in the single-array form:
 - Comparisons that involve a *numeric string* are resolved as `double`s, so two integer
   strings that differ only beyond 2^53 (`min(["9223372036854775807", "9223372036854775806"])`)
   can compare equal where PHP compares them exactly. Comparisons between two real `int`
-  elements are exact. This is the same simplification the `==` runtime already makes.
+  elements are exact.
 - Arrays, objects, resources and callables only rank *above* the scalar elements and
   compare equal to each other, instead of PHP's element-wise array comparison. An indexed
   array whose elements are themselves arrays (`min([[1], [2]])`) is rejected at compile

@@ -524,7 +524,7 @@ fn emit_mixed_numeric_compare(
     abi::emit_jump(ctx.emitter, &done_label);
 
     ctx.emitter.label(&string_label);
-    emit_mixed_numeric_string_compare(ctx, is_equal, &done_label);
+    emit_mixed_numeric_string_compare(ctx, numeric_value, numeric_ty, is_equal, &done_label)?;
 
     ctx.emitter.label(&bool_label);
     emit_mixed_numeric_bool_compare(ctx, is_equal);
@@ -721,27 +721,22 @@ fn emit_compare_current_float_with_saved_numeric(ctx: &mut FunctionContext<'_>, 
     }
 }
 
-/// Compares an unboxed Mixed string payload against the saved numeric operand.
+/// Compares an unboxed Mixed string payload against the numeric operand, discarding the
+/// saved float approximation.
 fn emit_mixed_numeric_string_compare(
     ctx: &mut FunctionContext<'_>,
+    numeric_value: ValueId,
+    numeric_ty: &PhpType,
     is_equal: bool,
     done_label: &str,
-) {
-    abi::emit_release_temporary_stack(ctx.emitter, 16);
+) -> Result<()> {
+    abi::emit_release_temporary_stack(ctx.emitter, 32);
     if ctx.emitter.target.arch == Arch::X86_64 {
         ctx.emitter.instruction("mov rax, rdi");                                // move the unboxed string pointer into the string result register
     }
-    abi::emit_call_label(ctx.emitter, "__rt_str_to_number");
-    let false_label = ctx.next_label("mixed_numeric_string_false");
-    let saved_float_reg = secondary_float_reg(ctx.emitter.target.arch);
-    abi::emit_pop_float_reg(ctx.emitter, saved_float_reg);
-    emit_branch_if_current_flag_false(ctx, &false_label);
-    emit_compare_saved_float_with_parsed_string(ctx);
-    emit_float_bool_from_flags(ctx, is_equal);
+    emit_num_str_loose_eq_call(ctx, numeric_value, numeric_ty, is_equal)?;
     abi::emit_jump(ctx.emitter, done_label);
-    ctx.emitter.label(&false_label);
-    emit_bool_literal(ctx, !is_equal);
-    abi::emit_jump(ctx.emitter, done_label);
+    Ok(())
 }
 
 /// Compares a Mixed boolean payload against the saved numeric operand by PHP truthiness.
@@ -826,21 +821,47 @@ fn emit_numeric_string_loose_eq(
     } else {
         (lhs, lhs_ty, rhs)
     };
-    load_numeric_to_float_reg(ctx, numeric_value, numeric_ty, abi::float_result_reg(ctx.emitter))?;
-    abi::emit_push_float_reg(ctx.emitter, abi::float_result_reg(ctx.emitter));
     ctx.load_value_to_result(string_value)?;
-    abi::emit_call_label(ctx.emitter, "__rt_str_to_number");
-    let false_label = ctx.next_label("loose_numeric_string_false");
-    let done_label = ctx.next_label("loose_numeric_string_done");
-    let saved_float_reg = secondary_float_reg(ctx.emitter.target.arch);
-    abi::emit_pop_float_reg(ctx.emitter, saved_float_reg);
-    emit_branch_if_current_flag_false(ctx, &false_label);
-    emit_compare_saved_float_with_parsed_string(ctx);
-    emit_float_bool_from_flags(ctx, is_equal);
-    abi::emit_jump(ctx.emitter, &done_label);
-    ctx.emitter.label(&false_label);
-    emit_bool_literal(ctx, !is_equal);
-    ctx.emitter.label(&done_label);
+    emit_num_str_loose_eq_call(ctx, numeric_value, numeric_ty, is_equal)
+}
+
+/// Emits loose equality between a number and the string in the string result registers.
+///
+/// The string pair is spilled while the number loads, because materializing the number may
+/// use the string registers. `__rt_num_str_loose_eq` then applies the whole PHP rule, so the
+/// number reaches it untouched rather than rounded to a double.
+fn emit_num_str_loose_eq_call(
+    ctx: &mut FunctionContext<'_>,
+    numeric_value: ValueId,
+    numeric_ty: &PhpType,
+    is_equal: bool,
+) -> Result<()> {
+    let (ptr_reg, len_reg) = abi::string_result_regs(ctx.emitter);
+    let (tag_reg, payload_reg) = match ctx.emitter.target.arch {
+        Arch::AArch64 => ("x0", "x3"),
+        Arch::X86_64 => ("rdi", "rsi"),
+    };
+    let (tag, number_reg) = if *numeric_ty == PhpType::Float {
+        (2, abi::float_result_reg(ctx.emitter))
+    } else {
+        (0, abi::int_result_reg(ctx.emitter))
+    };
+    abi::emit_push_reg_pair(ctx.emitter, ptr_reg, len_reg);
+    ctx.load_value_to_result(numeric_value)?;
+    abi::emit_reg_move(ctx.emitter, payload_reg, number_reg);
+    abi::emit_pop_reg_pair(ctx.emitter, ptr_reg, len_reg);
+    abi::emit_load_int_immediate(ctx.emitter, tag_reg, tag);
+    abi::emit_call_label(ctx.emitter, "__rt_num_str_loose_eq");
+    if !is_equal {
+        match ctx.emitter.target.arch {
+            Arch::AArch64 => {
+                ctx.emitter.instruction("eor x0, x0, #1");                      // invert number/string equality for inequality
+            }
+            Arch::X86_64 => {
+                ctx.emitter.instruction("xor rax, 1");                          // invert number/string equality for inequality
+            }
+        }
+    }
     Ok(())
 }
 
@@ -904,47 +925,6 @@ fn emit_compare_current_string_length_to_zero(ctx: &mut FunctionContext<'_>, is_
                 &format!("set{} al", equality_cond(is_equal, ctx.emitter.target.arch))
             );                                                                  // materialize the null/string loose comparison byte
             ctx.emitter.instruction("movzx rax, al");                           // widen the loose comparison byte into the integer result register
-        }
-    }
-}
-
-/// Branches to `label` when `__rt_str_to_number` reported a non-numeric string.
-fn emit_branch_if_current_flag_false(ctx: &mut FunctionContext<'_>, label: &str) {
-    match ctx.emitter.target.arch {
-        Arch::AArch64 => {
-            ctx.emitter.instruction("cmp x0, #0");                              // test whether string-to-number parsing failed
-            ctx.emitter.instruction(&format!("b.eq {}", label));                // branch when the string was not numeric
-        }
-        Arch::X86_64 => {
-            ctx.emitter.instruction("test rax, rax");                           // test whether string-to-number parsing failed
-            ctx.emitter.instruction(&format!("je {}", label));                  // branch when the string was not numeric
-        }
-    }
-}
-
-/// Compares the saved numeric operand with the parsed string number.
-fn emit_compare_saved_float_with_parsed_string(ctx: &mut FunctionContext<'_>) {
-    match ctx.emitter.target.arch {
-        Arch::AArch64 => {
-            ctx.emitter.instruction("fcmp d1, d0");                             // compare the numeric operand against the parsed numeric string
-        }
-        Arch::X86_64 => {
-            ctx.emitter.instruction("ucomisd xmm1, xmm0");                      // compare the numeric operand against the parsed numeric string
-        }
-    }
-}
-
-/// Materializes the current floating-point equality flags as a PHP boolean.
-fn emit_float_bool_from_flags(ctx: &mut FunctionContext<'_>, is_equal: bool) {
-    match ctx.emitter.target.arch {
-        Arch::AArch64 => {
-            ctx.emitter.instruction(
-                &format!("cset x0, {}", equality_cond(is_equal, ctx.emitter.target.arch))
-            );                                                                  // materialize numeric-string equality as boolean
-        }
-        Arch::X86_64 => {
-            emit_x86_64_float_equality_result(ctx, is_equal);
-            ctx.emitter.instruction("movzx rax, al");                           // widen the numeric-string equality byte into the integer result register
         }
     }
 }

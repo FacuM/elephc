@@ -208,16 +208,11 @@ pub(super) fn emit_aarch64_compare(emitter: &mut Emitter) {
     emitter.instruction("b.eq __elephc_eval_mixed_loose_eq_left_string_numeric"); // parse the left string for numeric equality
     emitter.instruction("b __elephc_eval_mixed_loose_eq_false");                // non-numeric string mismatches are not loosely equal here
     emitter.label("__elephc_eval_mixed_loose_eq_left_string_numeric");
-    emitter.instruction("ldp x1, x2, [sp, #24]");                               // reload the left string pointer and length for numeric parsing
-    emitter.instruction("bl __rt_str_to_number");                               // parse the left string under PHP numeric-string rules
-    emitter.instruction("cbz x0, __elephc_eval_mixed_loose_eq_false");          // non-numeric strings do not equal numeric scalars
-    emitter.instruction("str d0, [sp, #64]");                                   // save the parsed left numeric-string value
-    emitter.instruction("ldr x0, [sp, #8]");                                    // reload the right boxed operand for numeric casting
-    emitter.instruction("bl __rt_mixed_cast_float");                            // cast the right operand to a comparison double
-    emitter.instruction("ldr d1, [sp, #64]");                                   // reload the parsed left numeric-string value
-    emitter.instruction("fcmp d1, d0");                                         // compare parsed string and numeric scalar values
-    emitter.instruction("cset x0, eq");                                         // materialize string/numeric loose equality
-    emitter.instruction("b __elephc_eval_mixed_loose_eq_done");                 // return the string/numeric equality result
+    emitter.instruction("ldp x1, x2, [sp, #24]");                               // reload the left string pointer and length
+    emitter.instruction("ldr x0, [sp, #40]");                                   // pass the right number's runtime tag
+    emitter.instruction("ldr x3, [sp, #48]");                                   // pass the right number's payload word
+    emitter.instruction("bl __rt_num_str_loose_eq");                            // compare the number with the string under PHP rules
+    emitter.instruction("b __elephc_eval_mixed_loose_eq_done");                 // return the string-versus-number result
     emitter.label("__elephc_eval_mixed_loose_eq_right_string");
     emitter.instruction("cmp x9, #0");                                          // can the left operand be compared numerically as an int?
     emitter.instruction("b.eq __elephc_eval_mixed_loose_eq_right_string_numeric"); // parse the right string for numeric equality
@@ -225,16 +220,11 @@ pub(super) fn emit_aarch64_compare(emitter: &mut Emitter) {
     emitter.instruction("b.eq __elephc_eval_mixed_loose_eq_right_string_numeric"); // parse the right string for numeric equality
     emitter.instruction("b __elephc_eval_mixed_loose_eq_false");                // non-numeric string mismatches are not loosely equal here
     emitter.label("__elephc_eval_mixed_loose_eq_right_string_numeric");
-    emitter.instruction("ldp x1, x2, [sp, #48]");                               // reload the right string pointer and length for numeric parsing
-    emitter.instruction("bl __rt_str_to_number");                               // parse the right string under PHP numeric-string rules
-    emitter.instruction("cbz x0, __elephc_eval_mixed_loose_eq_false");          // non-numeric strings do not equal numeric scalars
-    emitter.instruction("str d0, [sp, #64]");                                   // save the parsed right numeric-string value
-    emitter.instruction("ldr x0, [sp, #0]");                                    // reload the left boxed operand for numeric casting
-    emitter.instruction("bl __rt_mixed_cast_float");                            // cast the left operand to a comparison double
-    emitter.instruction("ldr d1, [sp, #64]");                                   // reload the parsed right numeric-string value
-    emitter.instruction("fcmp d0, d1");                                         // compare numeric scalar and parsed string values
-    emitter.instruction("cset x0, eq");                                         // materialize numeric/string loose equality
-    emitter.instruction("b __elephc_eval_mixed_loose_eq_done");                 // return the numeric/string equality result
+    emitter.instruction("ldp x1, x2, [sp, #48]");                               // reload the right string pointer and length
+    emitter.instruction("ldr x0, [sp, #16]");                                   // pass the left number's runtime tag
+    emitter.instruction("ldr x3, [sp, #24]");                                   // pass the left number's payload word
+    emitter.instruction("bl __rt_num_str_loose_eq");                            // compare the number with the string under PHP rules
+    emitter.instruction("b __elephc_eval_mixed_loose_eq_done");                 // return the string-versus-number result
     emitter.label("__elephc_eval_mixed_loose_eq_bool");
     emitter.instruction("ldr x0, [sp, #0]");                                    // reload the left boxed operand for truthiness
     emitter.instruction("bl __rt_mixed_cast_bool");                             // cast the left operand to PHP truthiness

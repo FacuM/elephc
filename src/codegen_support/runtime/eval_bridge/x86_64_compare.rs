@@ -230,22 +230,12 @@ pub(super) fn emit_x86_64_compare(emitter: &mut Emitter) {
     emitter.instruction("je __elephc_eval_mixed_loose_eq_left_string_numeric"); // parse the left string for numeric equality
     emitter.instruction("jmp __elephc_eval_mixed_loose_eq_false");              // non-numeric string mismatches are not loosely equal here
     emitter.label("__elephc_eval_mixed_loose_eq_left_string_numeric");
-    emitter.instruction("mov rax, QWORD PTR [rbp - 32]");                       // reload the left string pointer for numeric parsing
-    emitter.instruction("mov rdx, QWORD PTR [rbp - 40]");                       // reload the left string length for numeric parsing
-    emitter.instruction("call __rt_str_to_number");                             // parse the left string under PHP numeric-string rules
-    emitter.instruction("test rax, rax");                                       // did the left string parse as numeric?
-    emitter.instruction("je __elephc_eval_mixed_loose_eq_false");               // non-numeric strings do not equal numeric scalars
-    emitter.instruction("movsd QWORD PTR [rbp - 72], xmm0");                    // save the parsed left numeric-string value
-    emitter.instruction("mov rdi, QWORD PTR [rbp - 16]");                       // reload the right boxed operand for numeric casting
-    emitter.instruction("mov rax, rdi");                                        // move the right boxed operand into mixed_cast_float input
-    emitter.instruction("call __rt_mixed_cast_float");                          // cast the right operand to a comparison double
-    emitter.instruction("movsd xmm1, QWORD PTR [rbp - 72]");                    // reload the parsed left numeric-string value
-    emitter.instruction("ucomisd xmm1, xmm0");                                  // compare parsed string and numeric scalar values
-    emitter.instruction("sete al");                                             // set true for ordered string/numeric equality
-    emitter.instruction("setnp r10b");                                          // require an ordered comparison
-    emitter.instruction("and al, r10b");                                        // clear unordered NaN equality
-    emitter.instruction("movzx rax, al");                                       // widen the string/numeric equality result
-    emitter.instruction("jmp __elephc_eval_mixed_loose_eq_done");               // return the string/numeric equality result
+    emitter.instruction("mov rax, QWORD PTR [rbp - 32]");                       // reload the left string pointer
+    emitter.instruction("mov rdx, QWORD PTR [rbp - 40]");                       // reload the left string length
+    emitter.instruction("mov rdi, QWORD PTR [rbp - 48]");                       // pass the right number's runtime tag
+    emitter.instruction("mov rsi, QWORD PTR [rbp - 56]");                       // pass the right number's payload word
+    abi::emit_call_label(emitter, "__rt_num_str_loose_eq");                     // compare the number with the string under PHP rules
+    emitter.instruction("jmp __elephc_eval_mixed_loose_eq_done");               // return the string-versus-number result
     emitter.label("__elephc_eval_mixed_loose_eq_right_string");
     emitter.instruction("cmp r10, 0");                                          // can the left operand be compared numerically as an int?
     emitter.instruction("je __elephc_eval_mixed_loose_eq_right_string_numeric"); // parse the right string for numeric equality
@@ -253,22 +243,12 @@ pub(super) fn emit_x86_64_compare(emitter: &mut Emitter) {
     emitter.instruction("je __elephc_eval_mixed_loose_eq_right_string_numeric"); // parse the right string for numeric equality
     emitter.instruction("jmp __elephc_eval_mixed_loose_eq_false");              // non-numeric string mismatches are not loosely equal here
     emitter.label("__elephc_eval_mixed_loose_eq_right_string_numeric");
-    emitter.instruction("mov rax, QWORD PTR [rbp - 56]");                       // reload the right string pointer for numeric parsing
-    emitter.instruction("mov rdx, QWORD PTR [rbp - 64]");                       // reload the right string length for numeric parsing
-    emitter.instruction("call __rt_str_to_number");                             // parse the right string under PHP numeric-string rules
-    emitter.instruction("test rax, rax");                                       // did the right string parse as numeric?
-    emitter.instruction("je __elephc_eval_mixed_loose_eq_false");               // non-numeric strings do not equal numeric scalars
-    emitter.instruction("movsd QWORD PTR [rbp - 72], xmm0");                    // save the parsed right numeric-string value
-    emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                        // reload the left boxed operand for numeric casting
-    emitter.instruction("mov rax, rdi");                                        // move the left boxed operand into mixed_cast_float input
-    emitter.instruction("call __rt_mixed_cast_float");                          // cast the left operand to a comparison double
-    emitter.instruction("movsd xmm1, QWORD PTR [rbp - 72]");                    // reload the parsed right numeric-string value
-    emitter.instruction("ucomisd xmm0, xmm1");                                  // compare numeric scalar and parsed string values
-    emitter.instruction("sete al");                                             // set true for ordered numeric/string equality
-    emitter.instruction("setnp r10b");                                          // require an ordered comparison
-    emitter.instruction("and al, r10b");                                        // clear unordered NaN equality
-    emitter.instruction("movzx rax, al");                                       // widen the numeric/string equality result
-    emitter.instruction("jmp __elephc_eval_mixed_loose_eq_done");               // return the numeric/string equality result
+    emitter.instruction("mov rax, QWORD PTR [rbp - 56]");                       // reload the right string pointer
+    emitter.instruction("mov rdx, QWORD PTR [rbp - 64]");                       // reload the right string length
+    emitter.instruction("mov rdi, QWORD PTR [rbp - 24]");                       // pass the left number's runtime tag
+    emitter.instruction("mov rsi, QWORD PTR [rbp - 32]");                       // pass the left number's payload word
+    abi::emit_call_label(emitter, "__rt_num_str_loose_eq");                     // compare the number with the string under PHP rules
+    emitter.instruction("jmp __elephc_eval_mixed_loose_eq_done");               // return the string-versus-number result
     emitter.label("__elephc_eval_mixed_loose_eq_bool");
     emitter.instruction("mov rdi, QWORD PTR [rbp - 8]");                        // reload the left boxed operand for truthiness
     emitter.instruction("mov rax, rdi");                                        // move the left boxed operand into mixed_cast_bool input
